@@ -21,6 +21,38 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var top = 0f
     private var pulse = 0.5f
     private var thinking = false
+    private var animatingMove: Move? = null
+    private var movingPiece: Piece? = null
+    private var moveProgress = 1f
+    private var effectProgress = 0f
+    private val moveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 230L
+        interpolator = AccelerateDecelerateInterpolator()
+        addUpdateListener {
+            moveProgress = it.animatedValue as Float
+            effectProgress = moveProgress
+            invalidate()
+        }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                animatingMove = null
+                movingPiece = null
+                invalidate()
+            }
+        })
+    }
+
+    fun animateLastMove() {
+        val move = game.lastMove ?: return
+        val piece = game.board[move.tr][move.tc] ?: return
+        moveAnimator.cancel()
+        animatingMove = move
+        movingPiece = piece
+        moveProgress = 0f
+        effectProgress = 0f
+        moveAnimator.start()
+        invalidate()
+    }
 
     fun setThinking(value: Boolean) {
         if (thinking == value) return
@@ -123,6 +155,18 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         boardPaint.shader = null
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, borderPaint)
 
+        // Subtle wood grain and a double inset frame add depth without obscuring the grid.
+        val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(18, 92, 55, 25); strokeWidth = 1f
+        }
+        for (i in 1..18) {
+            val gx = boardRect.left + boardRect.width() * i / 19f
+            canvas.drawLine(gx, boardRect.top + cell * .08f, gx - cell * .08f, boardRect.bottom - cell * .08f, grainPaint)
+        }
+        val inset = RectF(boardRect).apply { inset(cell * .075f, cell * .075f) }
+        canvas.drawRoundRect(inset, cell * .1f, cell * .1f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(65, 255, 248, 222); style = Paint.Style.STROKE; strokeWidth = cell * .018f
+        })
         for (r in 0..9) canvas.drawLine(left, top + r * cell, left + 8 * cell, top + r * cell, gridPaint)
         for (c in 0..8) {
             canvas.drawLine(left + c * cell, top, left + c * cell, top + 4 * cell, gridPaint)
@@ -134,6 +178,15 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawLine(left + 5 * cell, top, left + 3 * cell, top + 2 * cell, gridPaint)
         canvas.drawLine(left + 3 * cell, top + 7 * cell, left + 5 * cell, top + 9 * cell, gridPaint)
         canvas.drawLine(left + 5 * cell, top + 7 * cell, left + 3 * cell, top + 9 * cell, gridPaint)
+
+        // Traditional position markers for cannons and soldiers.
+        val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; strokeWidth = cell * .018f }
+        val markerPoints = listOf(1 to 2, 7 to 2, 1 to 7, 7 to 7, 0 to 3, 2 to 3, 4 to 3, 6 to 3, 8 to 3, 0 to 6, 2 to 6, 4 to 6, 6 to 6, 8 to 6)
+        markerPoints.forEach { (c, r) ->
+            val x = left + c * cell; val y = top + r * cell; val d = cell * .07f; val gap = cell * .12f
+            if (c > 0) { canvas.drawLine(x-gap, y-d, x-gap, y+d, markerPaint); canvas.drawLine(x-gap, y-d, x-gap-d, y-d, markerPaint); canvas.drawLine(x-gap, y+d, x-gap-d, y+d, markerPaint) }
+            if (c < 8) { canvas.drawLine(x+gap, y-d, x+gap, y+d, markerPaint); canvas.drawLine(x+gap, y-d, x+gap+d, y-d, markerPaint); canvas.drawLine(x+gap, y+d, x+gap+d, y+d, markerPaint) }
+        }
 
         textPaint.textSize = cell * .32f
         canvas.drawText("楚 河", left + cell * 2f, top + cell * 4.72f, textPaint)
@@ -158,23 +211,63 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
             }
         }
 
-        for (r in 0..9) for (c in 0..8) {
-            val p = game.board[r][c] ?: continue
-            val x = left + c * cell
-            val y = top + r * cell
-            pieceFill.shader = LinearGradient(x - cell * .3f, y - cell * .35f, x + cell * .3f, y + cell * .35f,
-                pieceTop, pieceBottom, Shader.TileMode.CLAMP)
-            canvas.drawCircle(x + cell * .025f, y + cell * .045f, cell * .405f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(65, 48, 29, 15)
+        // Capture and check effects are deliberately restrained so the board remains readable.
+        val activeMove = animatingMove
+        if (activeMove != null && game.lastCaptured != null) {
+            val x = left + activeMove.tc * cell
+            val y = top + activeMove.tr * cell
+            val radius = cell * (.18f + effectProgress * .34f)
+            val alpha = (190 * (1f - effectProgress)).toInt().coerceIn(0, 190)
+            canvas.drawCircle(x, y, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(alpha, 220, 105, 42); style = Paint.Style.STROKE; strokeWidth = cell * .045f
             })
-            canvas.drawCircle(x, y, cell * .39f, pieceFill)
-            pieceFill.shader = null
-            canvas.drawCircle(x, y, cell * .39f, pieceEdge)
-            canvas.drawCircle(x, y, cell * .33f, pieceEdge.apply { strokeWidth = 0.8f })
-            val paint = if (p.side == 1) redPaint else blackPaint
-            paint.textSize = cell * .54f
-            canvas.drawText(chars[p.kind] ?: "?", x, y + cell * .185f, paint)
         }
+        if (game.lastMoveGaveCheck) {
+            val checkedSide = if (game.redTurn) 1 else -1
+            for (r in 0..9) for (c in 0..8) {
+                val p = game.board[r][c] ?: continue
+                if (p.side == checkedSide && p.kind.lowercaseChar() == 'k') {
+                    val alpha = (90 + pulse * 100).toInt().coerceIn(90, 190)
+                    canvas.drawCircle(left + c * cell, top + r * cell, cell * .48f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(alpha, 205, 52, 42); style = Paint.Style.STROKE; strokeWidth = cell * .055f
+                    })
+                }
+            }
+        }
+
+        for (r in 0..9) for (c in 0..8) {
+            if (activeMove != null && r == activeMove.tr && c == activeMove.tc) continue
+            val p = game.board[r][c] ?: continue
+            drawPiece(canvas, p, left + c * cell, top + r * cell)
+        }
+        if (activeMove != null) {
+            val p = movingPiece
+            if (p != null) {
+                val x = left + (activeMove.fc + (activeMove.tc - activeMove.fc) * moveProgress) * cell
+                val y = top + (activeMove.fr + (activeMove.tr - activeMove.fr) * moveProgress) * cell
+                drawPiece(canvas, p, x, y)
+            }
+        }
+    }
+
+    private fun drawPiece(canvas: Canvas, p: Piece, x: Float, y: Float) {
+        pieceFill.shader = LinearGradient(x - cell * .3f, y - cell * .35f, x + cell * .3f, y + cell * .35f,
+            pieceTop, pieceBottom, Shader.TileMode.CLAMP)
+        canvas.drawCircle(x + cell * .025f, y + cell * .045f, cell * .415f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(70, 48, 29, 15)
+        })
+        canvas.drawCircle(x, y, cell * .39f, pieceFill)
+        pieceFill.shader = null
+        canvas.drawCircle(x, y, cell * .39f, pieceEdge)
+        canvas.drawCircle(x, y, cell * .335f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(90, 255, 255, 255); style = Paint.Style.STROKE; strokeWidth = cell * .012f
+        })
+        pieceEdge.strokeWidth = cell * .014f
+        canvas.drawCircle(x, y, cell * .33f, pieceEdge)
+        val paint = if (p.side == 1) redPaint else blackPaint
+        paint.textSize = cell * .54f
+        canvas.drawText(chars[p.kind] ?: "?", x, y + cell * .185f, paint)
+    }
     }
 
     private fun canSelect(piece: Piece?): Boolean {
