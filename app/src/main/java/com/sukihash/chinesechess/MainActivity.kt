@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var bottomLabel: TextView
     private lateinit var undoButton: Button
     private var awaitingUndoReply = false
+    private var aiThinking = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
     private val main = Handler(Looper.getMainLooper())
@@ -101,12 +102,16 @@ class MainActivity : Activity() {
                 status.text = "电脑思考中…"
                 board.isEnabled = false
                 board.setThinking(true)
+                aiThinking = true
+                undoButton.isEnabled = false
                 main.postDelayed({
                     Thread {
                         val ai = game.chooseAiMove(aiDifficulty)
                         main.post {
                             if (ai != null && !game.finished && !game.redTurn && game.play(ai)) board.animateLastMove()
                             board.setThinking(false)
+                            aiThinking = false
+                            undoButton.isEnabled = true
                             board.isEnabled = true
                             board.invalidate()
                             updateStatus()
@@ -168,11 +173,12 @@ class MainActivity : Activity() {
         bottomLabel = label("中国象棋 · 本地游戏", 11f, Color.GRAY, false)
         bottom.addView(bottomLabel, LinearLayout.LayoutParams(0, dp(38), 1f))
         undoButton = actionButton("悔棋", false) {
+            if (aiThinking) return@actionButton
             if (mode == "局域网") {
                 if (!awaitingUndoReply) {
+                    if (!lan.requestUndo()) { status.text = "尚未连接到对手"; return@actionButton }
                     awaitingUndoReply = true
                     undoButton.isEnabled = false
-                    lan.requestUndo()
                     status.text = "已发送悔棋申请，等待对方回应…"
                 }
             } else {
@@ -315,7 +321,7 @@ class MainActivity : Activity() {
             else -> "同设备双人  ·  双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
-        undoButton.isEnabled = !awaitingUndoReply
+        undoButton.isEnabled = !awaitingUndoReply && !aiThinking
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
         for (i in 0 until modeRow.childCount) {
             val child = modeRow.getChildAt(i) as TextView
