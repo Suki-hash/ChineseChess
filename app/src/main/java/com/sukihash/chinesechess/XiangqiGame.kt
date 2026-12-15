@@ -162,7 +162,7 @@ class XiangqiGame {
             val sign = if (p.side == side) 1 else -1
             var positional = 0
             when (p.kind.lowercaseChar()) {
-                'p' -> positional += if (p.side == 1) (5 - r) * 7 else (r - 4) * 7
+                'p' -> positional += if (p.side == 1) (9 - r) * 5 else r * 5
                 'h', 'c' -> positional += (4 - abs(4 - c)) * 3
                 'r' -> positional += (4 - abs(4 - c)) * 2
             }
