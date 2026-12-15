@@ -134,7 +134,7 @@ class XiangqiGame {
         var bestScore = Int.MIN_VALUE
         for (move in ordered) {
             val undo = applySearchMove(move)
-            val score = -search(depth - 1, 1, -1, -1_000_000, 1_000_000, width)
+            val score = -search(depth - 1, 1, -1_000_000, 1_000_000, width)
             undoSearchMove(move, undo)
             if (score > bestScore) { bestScore = score; bestMove = move }
         }
@@ -180,7 +180,7 @@ class XiangqiGame {
         var best = Int.MIN_VALUE
         for (move in moves) {
             val undo = applySearchMove(move)
-            val score = -search(depth - 1, -side, -rootSide, -beta, -alpha, width)
+            val score = -search(depth - 1, -side, -beta, -alpha, width)
             undoSearchMove(move, undo)
             if (score > best) best = score
             if (score > alpha) alpha = score
