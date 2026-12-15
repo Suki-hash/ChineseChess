@@ -8,7 +8,8 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
 
-class BoardView(context:Context, private val game:XiangqiGame, private val onMove:(Move)->Unit):View(context) {\n    var localSide: Int = 1
+class BoardView(context:Context, private val game:XiangqiGame, private val onMove:(Move)->Unit):View(context) {
+    var localSide: Int = 1
     private val line=Paint(3).apply{color=Color.rgb(75,45,25);strokeWidth=3f}
     private val fill=Paint(3).apply{color=Color.rgb(239,205,150)}
     private val red=Paint(3).apply{color=Color.rgb(175,25,25);textAlign=Paint.Align.CENTER;typeface=android.graphics.Typeface.DEFAULT_BOLD}
