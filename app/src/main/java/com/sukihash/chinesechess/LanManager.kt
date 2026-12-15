@@ -75,8 +75,14 @@ class LanManager(
         writer?.println("MOVE:${m.fr},${m.fc},${m.tr},${m.tc}")
     }
 
-    fun requestUndo() { writer?.println("UNDO_REQUEST") }
-    fun respondUndo(accepted: Boolean) { writer?.println(if (accepted) "UNDO_ACCEPT" else "UNDO_REJECT") }
+    fun requestUndo(): Boolean {
+        val out = writer ?: return false
+        out.println("UNDO_REQUEST")
+        return !out.checkError()
+    }
+    fun respondUndo(accepted: Boolean) {
+        writer?.println(if (accepted) "UNDO_ACCEPT" else "UNDO_REJECT")
+    }
 
     fun close() {
         try { socket?.close() } catch (_: Exception) {}
