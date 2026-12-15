@@ -14,6 +14,12 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
+private data class ChessTheme(
+    val name: String, val bg: Int, val panel: Int, val accent: Int, val muted: Int,
+    val text: Int, val boardTop: Int, val boardBottom: Int, val grid: Int, val border: Int,
+    val pieceTop: Int, val pieceBottom: Int, val pieceEdge: Int, val hint: Int
+)
+
 class MainActivity : Activity() {
     private val game = XiangqiGame()
     private lateinit var status: TextView
@@ -22,59 +28,57 @@ class MainActivity : Activity() {
     private lateinit var modeInfo: TextView
     private lateinit var modeRow: LinearLayout
     private lateinit var difficultyRow: LinearLayout
+    private lateinit var themeRow: LinearLayout
+    private lateinit var lanPanel: LinearLayout
+    private lateinit var title: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var headerMark: TextView
+    private lateinit var statusCard: LinearLayout
+    private lateinit var boardFrame: LinearLayout
+    private lateinit var root: LinearLayout
+    private lateinit var bottomLabel: TextView
     private var aiDifficulty = 2
+    private var selectedTheme = 0
     private val main = Handler(Looper.getMainLooper())
-    private var mode = "双人"
+    private var mode = "人机"
+    private val themes = listOf(
+        ChessTheme("奶油", Color.rgb(250,247,239), Color.rgb(255,255,255), Color.rgb(190,125,65), Color.rgb(119,119,112), Color.rgb(48,51,48), Color.rgb(248,225,184), Color.rgb(224,184,126), Color.rgb(112,75,43), Color.rgb(151,104,62), Color.rgb(255,250,232), Color.rgb(222,192,143), Color.rgb(145,100,58), Color.rgb(53,151,111)),
+        ChessTheme("青绿", Color.rgb(235,246,240), Color.rgb(255,255,255), Color.rgb(42,133,103), Color.rgb(104,128,116), Color.rgb(35,57,48), Color.rgb(229,224,177), Color.rgb(193,205,145), Color.rgb(75,103,69), Color.rgb(103,130,79), Color.rgb(255,249,222), Color.rgb(218,207,153), Color.rgb(130,119,76), Color.rgb(42,145,104)),
+        ChessTheme("晴空", Color.rgb(237,245,253), Color.rgb(255,255,255), Color.rgb(55,119,185), Color.rgb(108,126,145), Color.rgb(38,55,75), Color.rgb(241,222,181), Color.rgb(214,183,139), Color.rgb(91,91,107), Color.rgb(117,116,135), Color.rgb(255,251,235), Color.rgb(222,203,171), Color.rgb(133,117,92), Color.rgb(47,133,190)),
+        ChessTheme("薰衣草", Color.rgb(246,241,251), Color.rgb(255,255,255), Color.rgb(130,98,174), Color.rgb(130,119,143), Color.rgb(57,48,69), Color.rgb(239,220,185), Color.rgb(211,181,157), Color.rgb(104,79,111), Color.rgb(133,103,137), Color.rgb(255,249,238), Color.rgb(222,199,181), Color.rgb(133,105,111), Color.rgb(126,99,177)),
+        ChessTheme("暖橙", Color.rgb(252,242,232), Color.rgb(255,255,255), Color.rgb(204,111,57), Color.rgb(145,119,103), Color.rgb(67,48,37), Color.rgb(249,220,175), Color.rgb(225,178,125), Color.rgb(119,73,47), Color.rgb(157,95,57), Color.rgb(255,249,232), Color.rgb(227,194,151), Color.rgb(147,101,64), Color.rgb(196,111,57)),
+        ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
+    )
     private val lan = LanManager({ m -> main.post {
         if (game.play(m)) { board.invalidate(); updateStatus() }
     } }, { s -> main.post { status.text = s } })
 
-    private val bg = Color.rgb(17, 27, 25)
-    private val panel = Color.rgb(29, 43, 39)
-    private val accent = Color.rgb(207, 163, 91)
-    private val muted = Color.rgb(163, 177, 166)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = 0
-
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            setBackgroundColor(bg)
+            setPadding(dp(16), dp(10), dp(16), dp(8))
         }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBox.addView(label("中国象棋", 25f, Color.rgb(245, 239, 222), true))
-        titleBox.addView(label("CHINESE CHESS  ·  STRATEGY", 10f, muted, false).apply { letterSpacing = .12f })
+        title = label("中国象棋", 25f, Color.BLACK, true)
+        subtitle = label("CHINESE CHESS  ·  STRATEGY", 10f, Color.GRAY, false).apply { letterSpacing = .1f }
+        titleBox.addView(title); titleBox.addView(subtitle)
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(label("♟", 27f, accent, true))
-        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        headerMark = label("♟", 27f, Color.BLACK, true)
+        header.addView(headerMark)
+        root.addView(header)
 
-        val statusCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = rounded(panel, 16)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+        statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        modeInfo = label("双人对弈", 11f, accent, true)
-        status = label("红方先行", 17f, Color.rgb(247, 241, 224), true)
-        statusCard.addView(modeInfo)
-        statusCard.addView(status)
-        val statusParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
-        root.addView(statusCard, statusParams)
+        modeInfo = label("人机对弈 · 你执红方", 11f, Color.GRAY, true)
+        status = label("红方先行", 17f, Color.BLACK, true)
+        statusCard.addView(modeInfo); statusCard.addView(status)
+        root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
-        val boardFrame = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            background = rounded(Color.rgb(45, 58, 49), 20)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-        }
+        boardFrame = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5)) }
         board = BoardView(this, game) { move ->
             if (mode == "局域网") lan.send(move)
             updateStatus()
@@ -91,148 +95,192 @@ class MainActivity : Activity() {
                             updateStatus()
                         }
                     }.start()
-                }, 280)
+                }, 220)
             }
         }
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
-        root.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(12); bottomMargin = dp(12)
-        })
+        root.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9); bottomMargin = dp(9) })
 
         modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = rounded(panel, 14)
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        listOf("双人", "人机", "局域网").forEach { name ->
-            modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(42), 1f))
+        listOf("人机", "局域网", "同机双人").forEach { name ->
+            modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(40), 1f))
         }
         root.addView(modeRow)
 
         difficultyRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = rounded(panel, 12)
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(3), dp(4), dp(3))
         }
         listOf("简单", "普通", "困难", "专家").forEachIndexed { index, name ->
-            difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(34), 1f))
+            difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
         }
-        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
+        themeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(3), dp(2), dp(3))
+        }
+        themeRow.addView(label("主题", 12f, Color.GRAY, true), LinearLayout.LayoutParams(dp(42), dp(32)))
+        themes.forEachIndexed { index, theme ->
+            themeRow.addView(themeButton(index, theme), LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2) })
+        }
+        root.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        lanPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         ip = EditText(this).apply {
-            hint = "输入房主的局域网 IP 地址"
-            setSingleLine(true)
-            textSize = 14f
-            setTextColor(Color.rgb(242, 239, 225))
-            setHintTextColor(muted)
-            setPadding(dp(14), 0, dp(14), 0)
-            background = rounded(panel, 12)
+            hint = "输入房主的局域网 IP 地址"; setSingleLine(true); textSize = 14f
+            setPadding(dp(12), 0, dp(12), 0)
         }
-        root.addView(ip, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
-
+        lanPanel.addView(ip, LinearLayout.LayoutParams(-1, dp(42)))
         val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         netRow.addView(actionButton("创建房间", true) {
             mode = "局域网"; board.localSide = 1; game.reset(); board.invalidate()
-            lan.host(); updateModeUi(); status.text = "等待对方加入 · 端口 39876"
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+            updateModeUi(); lan.host(); status.text = "等待对方加入 · 端口 39876"
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         netRow.addView(actionButton("加入房间", false) {
             mode = "局域网"; board.localSide = -1; game.reset(); board.invalidate()
             updateModeUi(); status.text = "正在连接房间…"; lan.connect(ip.text.toString().trim())
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(6) })
-        root.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        lanPanel.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
-        val bottom = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            orientation = LinearLayout.HORIZONTAL
-        }
-        bottom.addView(label("本地对弈 · 无广告", 11f, muted, false), LinearLayout.LayoutParams(0, dp(42), 1f))
+        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        bottomLabel = label("本地对弈 · 无广告", 11f, Color.GRAY, false)
+        bottom.addView(bottomLabel, LinearLayout.LayoutParams(0, dp(38), 1f))
         bottom.addView(actionButton("重新开始", false) {
             game.reset(); board.invalidate(); updateStatus()
-        }, LinearLayout.LayoutParams(dp(112), dp(40)))
-        root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }, LinearLayout.LayoutParams(dp(108), dp(38)))
+        root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         setContentView(root)
+        applyTheme()
         updateModeUi()
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
-            text = value; textSize = size; setTextColor(color)
-            gravity = Gravity.CENTER
+            text = value; textSize = size; setTextColor(color); gravity = Gravity.CENTER
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun rounded(color: Int, radius: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke) }
 
     private fun modeButton(name: String): TextView = TextView(this).apply {
-        text = name; textSize = 14f; gravity = Gravity.CENTER
-        setTextColor(if (mode == name) bg else muted)
-        typeface = if (mode == name) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        background = rounded(if (mode == name) accent else Color.TRANSPARENT, 11)
+        text = name; textSize = 13f; gravity = Gravity.CENTER
         setOnClickListener {
             mode = name
             board.localSide = 1
-            game.reset()
-            board.invalidate()
-            updateModeUi()
-            updateStatus()
+            game.reset(); board.invalidate()
+            updateModeUi(); updateStatus()
         }
     }
 
     private fun difficultyButton(level: Int, name: String): TextView = TextView(this).apply {
-        text = name
-        textSize = 12f
-        gravity = Gravity.CENTER
-        setTextColor(if (aiDifficulty == level) bg else muted)
-        typeface = if (aiDifficulty == level) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        background = rounded(if (aiDifficulty == level) accent else Color.TRANSPARENT, 9)
+        text = name; textSize = 12f; gravity = Gravity.CENTER
         setOnClickListener {
             aiDifficulty = level
             for (i in 0 until difficultyRow.childCount) {
                 val child = difficultyRow.getChildAt(i) as TextView
                 val selected = i + 1 == aiDifficulty
-                child.setTextColor(if (selected) bg else muted)
-                child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                child.background = rounded(if (selected) accent else Color.TRANSPARENT, 9)
+                child.setTextColor(if (selected) themes[selectedTheme].accent else themes[selectedTheme].muted)
+                child.background = rounded(if (selected) themes[selectedTheme].panel else Color.TRANSPARENT, 9)
             }
         }
     }
 
+    private fun themeButton(index: Int, theme: ChessTheme): TextView = TextView(this).apply {
+        text = theme.name; textSize = 10f; gravity = Gravity.CENTER
+        setOnClickListener { selectedTheme = index; applyTheme() }
+    }
+
     private fun actionButton(textValue: String, primary: Boolean, action: () -> Unit): Button =
         Button(this).apply {
-            text = textValue
-            textSize = 13f
-            isAllCaps = false
-            setTextColor(if (primary) bg else Color.rgb(241, 235, 218))
-            background = rounded(if (primary) accent else Color.rgb(54, 70, 62), 12)
-            setPadding(dp(8), 0, dp(8), 0)
+            text = textValue; textSize = 13f; isAllCaps = false
+            setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener { action() }
+            tag = if (primary) "primary" else "secondary"
         }
+
+    private fun applyTheme() {
+        val t = themes[selectedTheme]
+        window.statusBarColor = t.bg
+        window.navigationBarColor = t.bg
+        window.decorView.systemUiVisibility = if (selectedTheme == 5) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        root.setBackgroundColor(t.bg)
+        title.setTextColor(t.text); subtitle.setTextColor(t.muted); headerMark.setTextColor(t.accent)
+        statusCard.background = rounded(t.panel, 16)
+        modeInfo.setTextColor(t.accent); status.setTextColor(t.text)
+        boardFrame.background = rounded(t.panel, 18)
+        modeRow.background = rounded(t.panel, 13)
+        difficultyRow.background = rounded(t.panel, 11)
+        themeRow.background = rounded(t.panel, 10)
+        lanPanel.background = rounded(t.panel, 12)
+        lanPanel.setPadding(dp(7), dp(7), dp(7), dp(7))
+        ip.setTextColor(t.text); ip.setHintTextColor(t.muted); ip.background = rounded(t.bg, 10, t.muted)
+        bottomLabel.setTextColor(t.muted)
+        for (i in 0 until modeRow.childCount) {
+            val child = modeRow.getChildAt(i) as TextView
+            val selected = child.text.toString() == mode
+            child.setTextColor(if (selected) t.panel else t.muted)
+            child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            child.background = rounded(if (selected) t.accent else Color.TRANSPARENT, 10)
+        }
+        for (i in 0 until difficultyRow.childCount) {
+            val child = difficultyRow.getChildAt(i) as TextView
+            val selected = i + 1 == aiDifficulty
+            child.setTextColor(if (selected) t.accent else t.muted)
+            child.background = rounded(if (selected) t.panel else Color.TRANSPARENT, 9)
+        }
+        for (i in 0 until themeRow.childCount) {
+            val child = themeRow.getChildAt(i) as TextView
+            if (i > 0) {
+                val selected = i - 1 == selectedTheme
+                child.setTextColor(if (selected) t.accent else t.muted)
+                child.background = rounded(if (selected) t.bg else Color.TRANSPARENT, 8, if (selected) t.accent else Color.TRANSPARENT)
+            } else child.setTextColor(t.muted)
+        }
+        for (i in 0 until lanPanel.childCount) {
+            val row = lanPanel.getChildAt(i)
+            if (row is LinearLayout) for (j in 0 until row.childCount) {
+                val button = row.getChildAt(j) as? Button ?: continue
+                val primary = button.tag == "primary"
+                button.setTextColor(if (primary) t.panel else t.text)
+                button.background = rounded(if (primary) t.accent else t.bg, 10, if (primary) Color.TRANSPARENT else t.muted)
+            }
+        }
+        val restart = (root.getChildAt(root.childCount - 1) as LinearLayout).getChildAt(1) as Button
+        restart.setTextColor(t.text); restart.background = rounded(t.panel, 10, t.muted)
+        board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom, t.pieceEdge, t.hint, t.accent)
+        board.invalidate()
+    }
 
     private fun updateModeUi() {
         modeInfo.text = when (mode) {
             "人机" -> "人机对弈  ·  你执红方"
             "局域网" -> "局域网联机  ·  TCP"
-            else -> "本地双人对弈"
+            else -> "同设备双人  ·  双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
+        lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
         for (i in 0 until modeRow.childCount) {
             val child = modeRow.getChildAt(i) as TextView
             val selected = child.text.toString() == mode
-            child.setTextColor(if (selected) bg else muted)
+            val t = themes[selectedTheme]
+            child.setTextColor(if (selected) t.panel else t.muted)
             child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            child.background = rounded(if (selected) accent else Color.TRANSPARENT, 11)
+            child.background = rounded(if (selected) t.accent else Color.TRANSPARENT, 10)
         }
     }
 
     private fun updateStatus() {
         status.text = game.message
-        status.animate().cancel()
-        status.alpha = .65f
-        status.animate().alpha(1f).setDuration(180).start()
+        status.animate().cancel(); status.alpha = .7f
+        status.animate().alpha(1f).setDuration(160).start()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
