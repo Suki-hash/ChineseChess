@@ -118,15 +118,90 @@ class XiangqiGame {
         if(captured?.kind?.lowercaseChar()=='k') { finished=true; message=if(captured.side==1)"黑方胜" else "红方胜" }
         return true
     }
-    fun chooseAiMove():Move? {
-        val moves=legalMoves(-1)
-        if(moves.isEmpty()) return null
-        fun value(ch:Char)=when(ch.lowercaseChar()) {'k'->10000;'r'->900;'c'->450;'h'->400;'e','a'->200;'p'->100;else->0}
-        return moves.maxByOrNull { m ->
-            val target=board[m.tr][m.tc]
-            val center=4-abs(4-m.tc)
-            (target?.let{value(it.kind)} ?: 0)*10 + center + if(m.tr>=5) 2 else 0
-        } ?: moves.random()
+    // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert.
+    fun chooseAiMove(difficulty: Int = 2): Move? {
+        val level = difficulty.coerceIn(1, 4)
+        val moves = legalMoves(-1)
+        if (moves.isEmpty()) return null
+        if (level == 1) {
+            val ranked = moves.sortedByDescending { moveOrder(it) }.take(12)
+            return ranked.random()
+        }
+        val depth = when (level) { 2 -> 1; 3 -> 2; else -> 3 }
+        val width = when (level) { 2 -> 8; 3 -> 12; else -> 14 }
+        val ordered = orderMoves(moves).take(width)
+        var bestMove: Move? = null
+        var bestScore = Int.MIN_VALUE
+        for (move in ordered) {
+            val undo = applySearchMove(move)
+            val score = -search(depth - 1, 1, -1, -1_000_000, 1_000_000, width)
+            undoSearchMove(move, undo)
+            if (score > bestScore) { bestScore = score; bestMove = move }
+        }
+        return bestMove ?: moves.first()
     }
-    fun copyPosition():Array<Array<Piece?>> = Array(10){r->Array(9){c->board[r][c]}}
+
+    private fun moveOrder(move: Move): Int {
+        val target = board[move.tr][move.tc]
+        val attacker = board[move.fr][move.fc]
+        return (target?.let { pieceValue(it.kind) } ?: 0) * 10 -
+            (attacker?.let { pieceValue(it.kind) } ?: 0) +
+            (4 - abs(4 - move.tc)) * 2
+    }
+
+    private fun orderMoves(moves: List<Move>): List<Move> = moves.sortedByDescending { moveOrder(it) }
+
+    private fun pieceValue(kind: Char): Int = when (kind.lowercaseChar()) {
+        'k' -> 20000; 'r' -> 1000; 'c' -> 500; 'h' -> 450; 'e', 'a' -> 220; 'p' -> 100; else -> 0
+    }
+
+    private fun evaluate(side: Int): Int {
+        var score = 0
+        for (r in 0..9) for (c in 0..8) {
+            val p = board[r][c] ?: continue
+            val sign = if (p.side == side) 1 else -1
+            var positional = 0
+            when (p.kind.lowercaseChar()) {
+                'p' -> positional += if (p.side == 1) (5 - r) * 7 else (r - 4) * 7
+                'h', 'c' -> positional += (4 - abs(4 - c)) * 3
+                'r' -> positional += (4 - abs(4 - c)) * 2
+            }
+            score += sign * (pieceValue(p.kind) + positional)
+        }
+        return score
+    }
+
+    private fun search(depth: Int, side: Int, rootSide: Int, alphaStart: Int, betaStart: Int, width: Int): Int {
+        if (depth <= 0) return evaluate(rootSide)
+        val moves = orderMoves(legalMoves(side)).take(width)
+        if (moves.isEmpty()) return if (inCheck(side)) -900_000 else 0
+        var alpha = alphaStart
+        val beta = betaStart
+        var best = Int.MIN_VALUE
+        for (move in moves) {
+            val undo = applySearchMove(move)
+            val score = -search(depth - 1, -side, -rootSide, -beta, -alpha, width)
+            undoSearchMove(move, undo)
+            if (score > best) best = score
+            if (score > alpha) alpha = score
+            if (alpha >= beta) break
+        }
+        return best
+    }
+
+    private data class SearchUndo(val moved: Piece?, val captured: Piece?)
+
+    private fun applySearchMove(move: Move): SearchUndo {
+        val undo = SearchUndo(board[move.fr][move.fc], board[move.tr][move.tc])
+        board[move.tr][move.tc] = undo.moved
+        board[move.fr][move.fc] = null
+        return undo
+    }
+
+    private fun undoSearchMove(move: Move, undo: SearchUndo) {
+        board[move.fr][move.fc] = undo.moved
+        board[move.tr][move.tc] = undo.captured
+    }
+
+    fun copyPosition(): Array<Array<Piece?>> = Array(10) { r -> Array(9) { c -> board[r][c] } }
 }
