@@ -20,6 +20,18 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var left = 0f
     private var top = 0f
     private var pulse = 0.5f
+    private var thinking = false
+
+    fun setThinking(value: Boolean) {
+        if (thinking == value) return
+        thinking = value
+        if (value) {
+            animator.cancel()
+        } else if (isAttachedToWindow && !animator.isStarted) {
+            animator.start()
+        }
+        invalidate()
+    }
 
     private var boardTop = Color.rgb(248,225,184)
     private var boardBottom = Color.rgb(224,184,126)
@@ -92,7 +104,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!animator.isStarted) animator.start()
+        if (!thinking && !animator.isStarted) animator.start()
     }
 
     override fun onDraw(canvas: Canvas) {
