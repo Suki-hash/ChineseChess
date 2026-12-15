@@ -147,7 +147,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
         game.selected?.let { (r, c) ->
             canvas.drawCircle(left + c * cell, top + r * cell, cell * (.47f + pulse * .025f), selectedPaint)
-            game.legalMoves(localSide).filter { it.fr == r && it.fc == c }.forEach { move ->
+            game.legalMoves(game.board[r][c]?.side ?: localSide).filter { it.fr == r && it.fc == c }.forEach { move ->
                 val x = left + move.tc * cell
                 val y = top + move.tr * cell
                 if (game.board[move.tr][move.tc] == null) {
@@ -177,6 +177,12 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         }
     }
 
+    private fun canSelect(piece: Piece?): Boolean {
+        if (piece == null) return false
+        val turnSide = if (game.redTurn) 1 else -1
+        return piece.side == turnSide && (localSide == 0 || localSide == piece.side)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) return true
         if (event.action != MotionEvent.ACTION_UP || cell <= 0f) return true
@@ -186,12 +192,12 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         val chosen = game.selected
         if (chosen == null) {
             val p = game.board[r][c]
-            if (p != null && p.side == localSide && game.redTurn == (localSide == 1)) game.selected = r to c
+            if (canSelect(p)) game.selected = r to c
         } else {
             val move = Move(chosen.first, chosen.second, r, c)
             if (game.play(move)) onMove(move) else {
                 val p = game.board[r][c]
-                game.selected = if (p?.side == localSide && game.redTurn == (localSide == 1)) r to c else null
+                game.selected = if (canSelect(p)) r to c else null
             }
         }
         performClick()
