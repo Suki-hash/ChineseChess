@@ -10,12 +10,16 @@ class XiangqiGame {
     var redTurn = true
     var selected: Pair<Int, Int>? = null
     var lastMove: Move? = null
+    var lastCaptured: Piece? = null
+    var lastMoveGaveCheck: Boolean = false
     var message = "红方先行"
     var finished = false
     private data class PositionSnapshot(
         val board: Array<Array<Piece?>>,
         val redTurn: Boolean,
         val lastMove: Move?,
+        val lastCaptured: Piece?,
+        val lastMoveGaveCheck: Boolean,
         val message: String,
         val finished: Boolean
     )
@@ -35,7 +39,7 @@ class XiangqiGame {
         }
         board[2][1] = Piece(-1, 'c'); board[2][7] = Piece(-1, 'c')
         board[7][1] = Piece(1, 'C'); board[7][7] = Piece(1, 'C')
-        redTurn = true; selected = null; lastMove = null; finished = false; message = "红方先行"
+        redTurn = true; selected = null; lastMove = null; lastCaptured = null; lastMoveGaveCheck = false; finished = false; message = "红方先行"
         history.clear()
     }
 
@@ -118,11 +122,12 @@ class XiangqiGame {
     }
     fun play(m:Move):Boolean {
         if(finished || !legalMoves().contains(m)) return false
-        history.addLast(PositionSnapshot(copyPosition(), redTurn, lastMove, message, finished))
+        history.addLast(PositionSnapshot(copyPosition(), redTurn, lastMove, lastCaptured, lastMoveGaveCheck, message, finished))
         val captured=board[m.tr][m.tc]
         board[m.tr][m.tc]=board[m.fr][m.fc]; board[m.fr][m.fc]=null
-        lastMove=m; selected=null; redTurn=!redTurn
+        lastMove=m; lastCaptured=captured; selected=null; redTurn=!redTurn
         val side=if(redTurn)1 else -1
+        lastMoveGaveCheck = inCheck(side)
         val moves=legalMoves(side)
         if(moves.isEmpty()) { finished=true; message=if(inCheck(side)) (if(side==1)"红方被将死，黑方胜" else "黑方被将死，红方胜") else "无棋可走，和棋" }
         else message=(if(redTurn)"红方" else "黑方") + if(inCheck(side)) "被将军" else "走棋"
@@ -134,6 +139,8 @@ class XiangqiGame {
         for (r in 0..9) for (c in 0..8) board[r][c] = snapshot.board[r][c]
         redTurn = snapshot.redTurn
         lastMove = snapshot.lastMove
+        lastCaptured = snapshot.lastCaptured
+        lastMoveGaveCheck = snapshot.lastMoveGaveCheck
         message = snapshot.message
         finished = snapshot.finished
         selected = null
