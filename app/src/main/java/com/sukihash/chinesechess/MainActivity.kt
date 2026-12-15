@@ -85,11 +85,13 @@ class MainActivity : Activity() {
             if (mode == "人机" && !game.redTurn && !game.finished) {
                 status.text = "电脑思考中…"
                 board.isEnabled = false
+                board.setThinking(true)
                 main.postDelayed({
                     Thread {
                         val ai = game.chooseAiMove(aiDifficulty)
                         main.post {
                             if (ai != null && !game.finished && !game.redTurn) game.play(ai)
+                            board.setThinking(false)
                             board.isEnabled = true
                             board.invalidate()
                             updateStatus()
@@ -148,7 +150,7 @@ class MainActivity : Activity() {
         root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        bottomLabel = label("本地对弈 · 无广告", 11f, Color.GRAY, false)
+        bottomLabel = label("中国象棋 · 本地游戏", 11f, Color.GRAY, false)
         bottom.addView(bottomLabel, LinearLayout.LayoutParams(0, dp(38), 1f))
         bottom.addView(actionButton("重新开始", false) {
             game.reset(); board.invalidate(); updateStatus()
