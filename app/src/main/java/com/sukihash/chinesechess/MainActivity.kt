@@ -105,7 +105,7 @@ class MainActivity : Activity() {
                     Thread {
                         val ai = game.chooseAiMove(aiDifficulty)
                         main.post {
-                            if (ai != null && !game.finished && !game.redTurn) game.play(ai)
+                            if (ai != null && !game.finished && !game.redTurn && game.play(ai)) board.animateLastMove()
                             board.setThinking(false)
                             board.isEnabled = true
                             board.invalidate()
