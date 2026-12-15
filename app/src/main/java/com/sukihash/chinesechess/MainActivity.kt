@@ -37,7 +37,7 @@ class MainActivity:Activity() {
         }
         root.addView(board,LinearLayout.LayoutParams(-1,0,1f))
         val modes=LinearLayout(this).apply{gravity=Gravity.CENTER}
-        listOf("双人","人机","局域网").forEach { label->modes.addView(Button(this).apply{text=label;setOnClickListener{mode=label;game.reset();status.text="$label · 红方先行";board.invalidate()}}) }
+        listOf("双人","人机","局域网").forEach { label->modes.addView(Button(this).apply{text=label;setOnClickListener{mode=label;board.localSide=1;game.reset();status.text="$label · 红方先行";board.invalidate()}}) }
         root.addView(modes)
         ip=EditText(this).apply{hint="对方局域网 IP";setSingleLine(true)}
         root.addView(ip)
