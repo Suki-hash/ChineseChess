@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         text = name; textSize = 13f; gravity = Gravity.CENTER
         setOnClickListener {
             mode = name
-            board.localSide = 1
+            board.localSide = if (name == "同机双人") 0 else 1
             game.reset(); board.invalidate()
             updateModeUi(); updateStatus()
         }
