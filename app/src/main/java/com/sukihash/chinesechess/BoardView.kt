@@ -8,7 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.min
 
-class BoardView(context:Context, private val game:XiangqiGame, private val onMove:(Move)->Unit):View(context) {
+class BoardView(context:Context, private val game:XiangqiGame, private val onMove:(Move)->Unit):View(context) {\n    var localSide: Int = 1
     private val line=Paint(3).apply{color=Color.rgb(75,45,25);strokeWidth=3f}
     private val fill=Paint(3).apply{color=Color.rgb(239,205,150)}
     private val red=Paint(3).apply{color=Color.rgb(175,25,25);textAlign=Paint.Align.CENTER;typeface=android.graphics.Typeface.DEFAULT_BOLD}
@@ -48,13 +48,13 @@ class BoardView(context:Context, private val game:XiangqiGame, private val onMov
         val chosen=game.selected
         if(chosen==null) {
             val p=game.board[r][c]
-            if(p!=null && p.side==(if(game.redTurn)1 else -1)) game.selected=r to c
+            if(p!=null && p.side==localSide && game.redTurn==(localSide==1)) game.selected=r to c
         } else {
             val move=Move(chosen.first,chosen.second,r,c)
             if(game.play(move)) onMove(move)
             else {
                 val p=game.board[r][c]
-                game.selected=if(p?.side==(if(game.redTurn)1 else -1)) r to c else null
+                game.selected=if(p?.side==localSide && game.redTurn==(localSide==1)) r to c else null
             }
         }
         invalidate(); return true
