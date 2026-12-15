@@ -147,6 +147,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return true
         if (event.action != MotionEvent.ACTION_UP || cell <= 0f) return true
         val c = ((event.x - left) / cell + .5f).toInt()
         val r = ((event.y - top) / cell + .5f).toInt()
