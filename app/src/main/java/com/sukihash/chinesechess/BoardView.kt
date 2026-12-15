@@ -21,6 +21,25 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var top = 0f
     private var pulse = 0.5f
 
+    private var boardTop = Color.rgb(248,225,184)
+    private var boardBottom = Color.rgb(224,184,126)
+    private var gridColor = Color.rgb(112,75,43)
+    private var borderColor = Color.rgb(151,104,62)
+    private var pieceTop = Color.rgb(255,250,232)
+    private var pieceBottom = Color.rgb(222,192,143)
+    private var pieceEdgeColor = Color.rgb(145,100,58)
+    private var hintColor = Color.rgb(53,151,111)
+    private var accentColor = Color.rgb(190,125,65)
+    fun setPalette(top: Int, bottom: Int, grid: Int, border: Int, pTop: Int, pBottom: Int, edge: Int, hint: Int, accent: Int) {
+        boardTop = top; boardBottom = bottom; gridColor = grid; borderColor = border
+        pieceTop = pTop; pieceBottom = pBottom; pieceEdgeColor = edge; hintColor = hint; accentColor = accent
+        gridPaint.color = gridColor; borderPaint.color = borderColor; textPaint.color = gridColor
+        pieceEdge.color = pieceEdgeColor; hintPaint.color = Color.argb(155, Color.red(hintColor), Color.green(hintColor), Color.blue(hintColor))
+        selectedPaint.color = Color.argb(230, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        lastPaint.color = Color.argb(190, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        invalidate()
+    }
+
     private val boardPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(91, 53, 29); strokeWidth = 1.5f; style = Paint.Style.STROKE
@@ -87,7 +106,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawColor(Color.TRANSPARENT)
         val boardRect = RectF(left - cell * .34f, top - cell * .34f, left + cell * 8.34f, top + cell * 9.34f)
         boardPaint.shader = LinearGradient(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom,
-            Color.rgb(244, 218, 169), Color.rgb(218, 174, 112), Shader.TileMode.CLAMP)
+            boardTop, boardBottom, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, boardPaint)
         boardPaint.shader = null
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, borderPaint)
@@ -132,7 +151,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
             val x = left + c * cell
             val y = top + r * cell
             pieceFill.shader = LinearGradient(x - cell * .3f, y - cell * .35f, x + cell * .3f, y + cell * .35f,
-                Color.rgb(255, 247, 222), Color.rgb(211, 177, 126), Shader.TileMode.CLAMP)
+                pieceTop, pieceBottom, Shader.TileMode.CLAMP)
             canvas.drawCircle(x + cell * .025f, y + cell * .045f, cell * .405f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(65, 48, 29, 15)
             })
