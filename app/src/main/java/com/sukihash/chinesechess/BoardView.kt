@@ -268,7 +268,6 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         paint.textSize = cell * .54f
         canvas.drawText(chars[p.kind] ?: "?", x, y + cell * .185f, paint)
     }
-    }
 
     private fun canSelect(piece: Piece?): Boolean {
         if (piece == null) return false
