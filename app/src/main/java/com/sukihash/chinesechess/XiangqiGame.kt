@@ -12,6 +12,15 @@ class XiangqiGame {
     var lastMove: Move? = null
     var message = "红方先行"
     var finished = false
+    private data class PositionSnapshot(
+        val board: Array<Array<Piece?>>,
+        val redTurn: Boolean,
+        val lastMove: Move?,
+        val message: String,
+        val finished: Boolean
+    )
+    private val history = ArrayDeque<PositionSnapshot>()
+    val canUndo: Boolean get() = history.isNotEmpty()
 
     init { reset() }
 
@@ -27,6 +36,7 @@ class XiangqiGame {
         board[2][1] = Piece(-1, 'c'); board[2][7] = Piece(-1, 'c')
         board[7][1] = Piece(1, 'C'); board[7][7] = Piece(1, 'C')
         redTurn = true; selected = null; lastMove = null; finished = false; message = "红方先行"
+        history.clear()
     }
 
     fun legalMoves(side: Int = if (redTurn) 1 else -1): List<Move> {
@@ -108,6 +118,7 @@ class XiangqiGame {
     }
     fun play(m:Move):Boolean {
         if(finished || !legalMoves().contains(m)) return false
+        history.addLast(PositionSnapshot(copyPosition(), redTurn, lastMove, message, finished))
         val captured=board[m.tr][m.tc]
         board[m.tr][m.tc]=board[m.fr][m.fc]; board[m.fr][m.fc]=null
         lastMove=m; selected=null; redTurn=!redTurn
@@ -118,7 +129,18 @@ class XiangqiGame {
         if(captured?.kind?.lowercaseChar()=='k') { finished=true; message=if(captured.side==1)"黑方胜" else "红方胜" }
         return true
     }
-    // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert.
+    fun undoLast(): Boolean {
+        val snapshot = history.removeLastOrNull() ?: return false
+        for (r in 0..9) for (c in 0..8) board[r][c] = snapshot.board[r][c]
+        redTurn = snapshot.redTurn
+        lastMove = snapshot.lastMove
+        message = snapshot.message
+        finished = snapshot.finished
+        selected = null
+        return true
+    }
+
+    // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
     fun chooseAiMove(difficulty: Int = 2): Move? {
         val level = difficulty.coerceIn(1, 4)
         val moves = legalMoves(-1)
@@ -127,8 +149,8 @@ class XiangqiGame {
             val ranked = moves.sortedByDescending { moveOrder(it) }.take(12)
             return ranked.random()
         }
-        val depth = when (level) { 2 -> 1; 3 -> 2; else -> 3 }
-        val width = when (level) { 2 -> 8; 3 -> 12; else -> 14 }
+        val depth = when (level) { 2 -> 1; 3 -> 2; 4 -> 3; else -> 4 }
+        val width = when (level) { 2 -> 8; 3 -> 12; 4 -> 14; else -> 16 }
         val ordered = orderMoves(moves).take(width)
         var bestMove: Move? = null
         var bestScore = Int.MIN_VALUE
