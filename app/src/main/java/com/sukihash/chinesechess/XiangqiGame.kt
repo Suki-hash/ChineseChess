@@ -73,8 +73,11 @@ class XiangqiGame {
     }
     private fun countBetween(m:Move):Int {
         var n=0
-        if(m.fr==m.tr) for(c in minOf(m.fc,m.tc)+1 until maxOf(m.fc,m.tc)) if(board[m.fr][c]!=null)n++
-        else if(m.fc==m.tc) for(r in minOf(m.fr,m.tr)+1 until maxOf(m.fr,m.tr)) if(board[r][m.fc]!=null)n++
+        if(m.fr==m.tr) {
+            for(c in minOf(m.fc,m.tc)+1 until maxOf(m.fc,m.tc)) if(board[m.fr][c]!=null) n++
+        } else if(m.fc==m.tc) {
+            for(r in minOf(m.fr,m.tr)+1 until maxOf(m.fr,m.tr)) if(board[r][m.fc]!=null) n++
+        }
         return n
     }
     private fun leavesInCheck(m:Move,side:Int):Boolean {
