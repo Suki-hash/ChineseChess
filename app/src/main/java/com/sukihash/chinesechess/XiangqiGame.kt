@@ -88,6 +88,15 @@ class XiangqiGame {
         var king:Pair<Int,Int>?=null
         for(r in 0..9) for(c in 0..8) if(board[r][c]?.let { it.side==side && it.kind.lowercaseChar()=='k' }==true) king=r to c
         val k=king ?: return true
+        // The two generals may not face each other on an unobstructed file.
+        for(r in 0..9) {
+            val p=board[r][k.second]
+            if(p?.kind?.lowercaseChar()=='k' && p.side!=side) {
+                val lo=minOf(r,k.first)+1
+                val hi=maxOf(r,k.first)
+                if((lo until hi).none { board[it][k.second]!=null }) return true
+            }
+        }
         for(r in 0..9) for(c in 0..8) {
             val p=board[r][c] ?: continue
             if(p.side!=side && pseudoLegal(Move(r,c,k.first,k.second),p)) return true
