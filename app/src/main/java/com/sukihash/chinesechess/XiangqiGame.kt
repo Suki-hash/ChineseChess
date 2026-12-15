@@ -171,8 +171,8 @@ class XiangqiGame {
         return score
     }
 
-    private fun search(depth: Int, side: Int, rootSide: Int, alphaStart: Int, betaStart: Int, width: Int): Int {
-        if (depth <= 0) return evaluate(rootSide)
+    private fun search(depth: Int, side: Int, alphaStart: Int, betaStart: Int, width: Int): Int {
+        if (depth <= 0) return evaluate(side)
         val moves = orderMoves(legalMoves(side)).take(width)
         if (moves.isEmpty()) return if (inCheck(side)) -900_000 else 0
         var alpha = alphaStart
