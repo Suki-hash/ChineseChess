@@ -1,6 +1,7 @@
 package com.sukihash.chinesechess
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var boardFrame: LinearLayout
     private lateinit var root: LinearLayout
     private lateinit var bottomLabel: TextView
+    private lateinit var undoButton: Button
+    private var awaitingUndoReply = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
     private val main = Handler(Looper.getMainLooper())
@@ -50,8 +53,19 @@ class MainActivity : Activity() {
         ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
     )
     private val lan = LanManager({ m -> main.post {
-        if (game.play(m)) { board.invalidate(); updateStatus() }
-    } }, { s -> main.post { status.text = s } })
+        if (game.play(m)) { board.animateLastMove(); updateStatus() }
+    } }, { s -> main.post { status.text = s } }, {
+        main.post { showUndoRequest() }
+    }, { accepted -> main.post {
+        awaitingUndoReply = false
+        if (accepted && game.undoLast()) {
+            board.invalidate()
+            status.text = "对方同意悔棋"
+        } else {
+            status.text = if (accepted) "悔棋失败：没有可撤销的步数" else "对方拒绝了悔棋"
+        }
+        undoButton.isEnabled = true
+    } })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +95,7 @@ class MainActivity : Activity() {
         boardFrame = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5)) }
         board = BoardView(this, game) { move ->
             if (mode == "局域网") lan.send(move)
+            board.animateLastMove()
             updateStatus()
             if (mode == "人机" && !game.redTurn && !game.finished) {
                 status.text = "电脑思考中…"
@@ -116,7 +131,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(3), dp(4), dp(3))
         }
-        listOf("简单", "普通", "困难", "专家").forEachIndexed { index, name ->
+        listOf("简单", "普通", "困难", "专家", "大师").forEachIndexed { index, name ->
             difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
         }
         root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -152,9 +167,26 @@ class MainActivity : Activity() {
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         bottomLabel = label("中国象棋 · 本地游戏", 11f, Color.GRAY, false)
         bottom.addView(bottomLabel, LinearLayout.LayoutParams(0, dp(38), 1f))
+        undoButton = actionButton("悔棋", false) {
+            if (mode == "局域网") {
+                if (!awaitingUndoReply) {
+                    awaitingUndoReply = true
+                    undoButton.isEnabled = false
+                    lan.requestUndo()
+                    status.text = "已发送悔棋申请，等待对方回应…"
+                }
+            } else {
+                val undoCount = if (mode == "人机" && game.redTurn) 2 else 1
+                var changed = false
+                repeat(undoCount) { if (game.undoLast()) changed = true }
+                if (changed) { board.invalidate(); updateStatus() }
+                else status.text = "当前没有可悔棋的步骤"
+            }
+        }
+        bottom.addView(undoButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         bottom.addView(actionButton("重新开始", false) {
             game.reset(); board.invalidate(); updateStatus()
-        }, LinearLayout.LayoutParams(dp(108), dp(38)))
+        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         setContentView(root)
@@ -257,8 +289,23 @@ class MainActivity : Activity() {
         }
         val restart = (root.getChildAt(root.childCount - 1) as LinearLayout).getChildAt(1) as Button
         restart.setTextColor(t.text); restart.background = rounded(t.panel, 10, t.muted)
+        undoButton.setTextColor(t.text); undoButton.background = rounded(t.panel, 10, t.muted)
         board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom, t.pieceEdge, t.hint, t.accent)
         board.invalidate()
+    }
+
+    private fun showUndoRequest() {
+        AlertDialog.Builder(this)
+            .setTitle("悔棋申请")
+            .setMessage("对方请求撤销上一手棋，是否同意？")
+            .setPositiveButton("同意") { _, _ ->
+                val ok = game.undoLast()
+                lan.respondUndo(ok)
+                if (ok) { board.invalidate(); status.text = "已同意悔棋" }
+            }
+            .setNegativeButton("拒绝") { _, _ -> lan.respondUndo(false); status.text = "已拒绝悔棋申请" }
+            .setOnCancelListener { lan.respondUndo(false) }
+            .show()
     }
 
     private fun updateModeUi() {
@@ -268,6 +315,7 @@ class MainActivity : Activity() {
             else -> "同设备双人  ·  双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
+        undoButton.isEnabled = !awaitingUndoReply
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
         for (i in 0 until modeRow.childCount) {
             val child = modeRow.getChildAt(i) as TextView
