@@ -42,8 +42,8 @@ class MainActivity:Activity() {
         ip=EditText(this).apply{hint="对方局域网 IP";setSingleLine(true)}
         root.addView(ip)
         val net=LinearLayout(this).apply{gravity=Gravity.CENTER}
-        net.addView(Button(this).apply{text="创建房间";setOnClickListener{mode="局域网";game.reset();board.invalidate();lan.host();status.text="等待连接（本机 TCP 39876）"}})
-        net.addView(Button(this).apply{text="加入房间";setOnClickListener{mode="局域网";game.reset();game.redTurn=false;status.text="黑方 · 正在连接";board.invalidate();lan.connect(ip.text.toString().trim())}})
+        net.addView(Button(this).apply{text="创建房间";setOnClickListener{mode="局域网";board.localSide=1;game.reset();board.invalidate();lan.host();status.text="等待连接（本机 TCP 39876）"}})
+        net.addView(Button(this).apply{text="加入房间";setOnClickListener{mode="局域网";board.localSide=-1;game.reset();status.text="黑方 · 等待红方先行";board.invalidate();lan.connect(ip.text.toString().trim())}})
         root.addView(net)
         root.addView(Button(this).apply{text="重新开始";setOnClickListener{game.reset();board.invalidate();status.text="红方先行"}})
         setContentView(root)
