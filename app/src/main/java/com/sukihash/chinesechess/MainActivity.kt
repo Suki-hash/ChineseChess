@@ -21,6 +21,8 @@ class MainActivity : Activity() {
     private lateinit var ip: EditText
     private lateinit var modeInfo: TextView
     private lateinit var modeRow: LinearLayout
+    private lateinit var difficultyRow: LinearLayout
+    private var aiDifficulty = 2
     private val main = Handler(Looper.getMainLooper())
     private var mode = "双人"
     private val lan = LanManager({ m -> main.post {
@@ -78,12 +80,18 @@ class MainActivity : Activity() {
             updateStatus()
             if (mode == "人机" && !game.redTurn && !game.finished) {
                 status.text = "电脑思考中…"
+                board.isEnabled = false
                 main.postDelayed({
-                    val ai = game.chooseAiMove()
-                    if (ai != null) game.play(ai)
-                    board.invalidate()
-                    updateStatus()
-                }, 420)
+                    Thread {
+                        val ai = game.chooseAiMove(aiDifficulty)
+                        main.post {
+                            if (ai != null && !game.finished && !game.redTurn) game.play(ai)
+                            board.isEnabled = true
+                            board.invalidate()
+                            updateStatus()
+                        }
+                    }.start()
+                }, 280)
             }
         }
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
@@ -101,6 +109,17 @@ class MainActivity : Activity() {
             modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(42), 1f))
         }
         root.addView(modeRow)
+
+        difficultyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(panel, 12)
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+        }
+        listOf("简单", "普通", "困难", "专家").forEachIndexed { index, name ->
+            difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(34), 1f))
+        }
+        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
 
         ip = EditText(this).apply {
             hint = "输入房主的局域网 IP 地址"
@@ -163,6 +182,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun difficultyButton(level: Int, name: String): TextView = TextView(this).apply {
+        text = name
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setTextColor(if (aiDifficulty == level) bg else muted)
+        typeface = if (aiDifficulty == level) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        background = rounded(if (aiDifficulty == level) accent else Color.TRANSPARENT, 9)
+        setOnClickListener {
+            aiDifficulty = level
+            for (i in 0 until difficultyRow.childCount) {
+                val child = difficultyRow.getChildAt(i) as TextView
+                val selected = i + 1 == aiDifficulty
+                child.setTextColor(if (selected) bg else muted)
+                child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                child.background = rounded(if (selected) accent else Color.TRANSPARENT, 9)
+            }
+        }
+    }
+
     private fun actionButton(textValue: String, primary: Boolean, action: () -> Unit): Button =
         Button(this).apply {
             text = textValue
@@ -180,6 +218,7 @@ class MainActivity : Activity() {
             "局域网" -> "局域网联机  ·  TCP"
             else -> "本地双人对弈"
         }
+        difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
         for (i in 0 until modeRow.childCount) {
             val child = modeRow.getChildAt(i) as TextView
             val selected = child.text.toString() == mode
