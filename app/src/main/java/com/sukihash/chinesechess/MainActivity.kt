@@ -31,6 +31,11 @@ class MainActivity : Activity() {
     private lateinit var difficultyRow: LinearLayout
     private lateinit var themeRow: LinearLayout
     private lateinit var lanPanel: LinearLayout
+    private lateinit var lanHeader: LinearLayout
+    private lateinit var lanContent: LinearLayout
+    private lateinit var roomList: LinearLayout
+    private lateinit var lanToggle: TextView
+    private var lanCollapsed = true
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var headerMark: TextView
@@ -78,7 +83,7 @@ class MainActivity : Activity() {
         }
         undoButton.isEnabled = true
         board.isEnabled = true
-    } })
+    } }, { room -> main.post { addRoomItem(room) } })
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -164,22 +169,49 @@ class MainActivity : Activity() {
         root.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         lanPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lanHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+        }
+        lanHeader.addView(label("局域网连接", 12f, Color.GRAY, true), LinearLayout.LayoutParams(0, dp(34), 1f))
+        lanToggle = label("展开  ▾", 12f, Color.GRAY, true).apply {
+            setPadding(dp(12), 0, dp(4), 0)
+            setOnClickListener { setLanCollapsed(!lanCollapsed) }
+        }
+        lanHeader.addView(lanToggle)
+        lanPanel.addView(lanHeader)
+        lanContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(2), dp(7), dp(7))
+        }
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        searchRow.addView(actionButton("搜索局域网房间", true) {
+            roomList.removeAllViews()
+            status.text = "正在搜索局域网房间…"
+            lan.searchRooms()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        lanContent.addView(searchRow)
+        roomList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lanContent.addView(roomList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
         ip = EditText(this).apply {
-            hint = "输入房主的局域网 IP 地址"; setSingleLine(true); textSize = 14f
+            hint = "手动输入房主 IP 或 IP:端口"; setSingleLine(true); textSize = 14f
             setPadding(dp(12), 0, dp(12), 0)
         }
-        lanPanel.addView(ip, LinearLayout.LayoutParams(-1, dp(42)))
+        lanContent.addView(ip, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
         val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        netRow.addView(actionButton("创建房间", true) {
+        netRow.addView(actionButton("创建房间", false) {
             mode = "局域网"; board.localSide = 1; board.isEnabled = false; game.reset(); board.invalidate()
             updateModeUi(); lan.host(); status.text = "等待对方加入 · 端口 39876"
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
-        netRow.addView(actionButton("加入房间", false) {
+        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
+        netRow.addView(actionButton("手动加入", false) {
             mode = "局域网"; board.localSide = -1; board.isEnabled = false; game.reset(); board.invalidate()
             updateModeUi(); status.text = "正在连接房间…"; lan.connect(ip.text.toString().trim())
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
-        lanPanel.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
+        lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        lanPanel.addView(lanContent)
+        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        setLanCollapsed(true)
 
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         bottomLabel = label("中国象棋 · 本地游戏", 11f, Color.GRAY, false)
@@ -212,6 +244,34 @@ class MainActivity : Activity() {
         applyResponsiveLayout()
         applyTheme()
         updateModeUi()
+    }
+
+    private fun setLanCollapsed(collapsed: Boolean) {
+        lanCollapsed = collapsed
+        lanContent.visibility = if (collapsed) View.GONE else View.VISIBLE
+        lanToggle.text = if (collapsed) "展开  ▾" else "收起  ▴"
+    }
+
+    private fun addRoomItem(room: LanRoom) {
+        for (i in 0 until roomList.childCount) {
+            val existing = roomList.getChildAt(i).tag as? String
+            if (existing == "${room.ip}:${room.port}") return
+        }
+        val t = themes[selectedTheme]
+        val item = actionButton("${room.name}   ${room.ip}:${room.port}   ·   点击加入", false) {
+            mode = "局域网"
+            board.localSide = -1
+            board.isEnabled = false
+            game.reset()
+            board.invalidate()
+            updateModeUi()
+            status.text = "正在连接 ${room.ip}…"
+            lan.connect(room)
+        }
+        item.tag = "${room.ip}:${room.port}"
+        item.setTextColor(t.text)
+        item.background = rounded(t.bg, 9, t.muted)
+        roomList.addView(item, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(3) })
     }
 
     private fun applyResponsiveLayout() {
@@ -264,6 +324,7 @@ class MainActivity : Activity() {
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
             mode = name
+            if (name == "局域网") setLanCollapsed(false)
             board.isEnabled = name != "局域网"
             awaitingUndoReply = false
             board.localSide = if (name == "同机双人") 0 else 1
@@ -313,7 +374,9 @@ class MainActivity : Activity() {
         difficultyRow.background = rounded(t.panel, 11)
         themeRow.background = rounded(t.panel, 10)
         lanPanel.background = rounded(t.panel, 12)
-        lanPanel.setPadding(dp(7), dp(7), dp(7), dp(7))
+        lanHeader.background = rounded(t.panel, 10)
+        lanToggle.setTextColor(t.accent)
+        lanContent.setBackgroundColor(Color.TRANSPARENT)
         ip.setTextColor(t.text); ip.setHintTextColor(t.muted); ip.background = rounded(t.bg, 10, t.muted)
         bottomLabel.setTextColor(t.muted)
         for (i in 0 until modeRow.childCount) {
@@ -337,14 +400,21 @@ class MainActivity : Activity() {
                 child.background = rounded(if (selected) t.bg else Color.TRANSPARENT, 8, if (selected) t.accent else Color.TRANSPARENT)
             } else child.setTextColor(t.muted)
         }
-        for (i in 0 until lanPanel.childCount) {
-            val row = lanPanel.getChildAt(i)
-            if (row is LinearLayout) for (j in 0 until row.childCount) {
-                val button = row.getChildAt(j) as? Button ?: continue
-                val primary = button.tag == "primary"
-                button.setTextColor(if (primary) t.panel else t.text)
-                button.background = rounded(if (primary) t.accent else t.bg, 10, if (primary) Color.TRANSPARENT else t.muted)
+        fun styleLanButtons(parent: LinearLayout) {
+            for (i in 0 until parent.childCount) {
+                val child = parent.getChildAt(i)
+                if (child is Button) {
+                    val primary = child.tag == "primary"
+                    child.setTextColor(if (primary) t.panel else t.text)
+                    child.background = rounded(if (primary) t.accent else t.bg, 10, if (primary) Color.TRANSPARENT else t.muted)
+                } else if (child is LinearLayout) styleLanButtons(child)
             }
+        }
+        styleLanButtons(lanContent)
+        for (i in 0 until roomList.childCount) {
+            val child = roomList.getChildAt(i) as? Button ?: continue
+            child.setTextColor(t.text)
+            child.background = rounded(t.bg, 9, t.muted)
         }
         val restart = (root.getChildAt(root.childCount - 1) as LinearLayout).getChildAt(1) as Button
         restart.setTextColor(t.text); restart.background = rounded(t.panel, 10, t.muted)
