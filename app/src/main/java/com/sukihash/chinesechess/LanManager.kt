@@ -3,6 +3,7 @@ package com.sukihash.chinesechess
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
+import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -62,7 +63,7 @@ class LanManager(
             peer.keepAlive = true
             peer.soTimeout = 5000
             val input = BufferedReader(InputStreamReader(peer.getInputStream(), StandardCharsets.UTF_8))
-            val out = PrintWriter(peer.getOutputStream(), true, StandardCharsets.UTF_8)
+            val out = PrintWriter(OutputStreamWriter(peer.getOutputStream(), StandardCharsets.UTF_8), true)
             out.println("HELLO:1")
             val hello = input.readLine()
             if (hello != "HELLO:1") throw IllegalStateException("协议版本不一致，请双方更新到同一版本")
