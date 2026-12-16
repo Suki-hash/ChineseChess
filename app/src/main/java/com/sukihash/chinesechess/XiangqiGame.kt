@@ -149,7 +149,7 @@ class XiangqiGame {
 
     // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
     fun chooseAiMove(difficulty: Int = 2): Move? {
-        val level = difficulty.coerceIn(1, 4)
+        val level = difficulty.coerceIn(1, 5)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
         if (level == 1) {
