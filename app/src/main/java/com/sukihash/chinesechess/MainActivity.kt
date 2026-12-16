@@ -14,6 +14,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.util.Log
 
 private data class ChessTheme(
     val name: String, val bg: Int, val panel: Int, val accent: Int, val muted: Int,
@@ -46,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var undoButton: Button
     private var awaitingUndoReply = false
     private var aiThinking = false
+    private var gameEpoch = 0L
     private var lanRoleChosen = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
@@ -60,16 +62,35 @@ class MainActivity : Activity() {
         ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
     )
     private val lan = LanManager({ m -> main.post {
-        if (game.play(m)) { board.animateLastMove(); updateStatus() } else { status.text = "收到无效棋步，双方棋局可能不同步" }
+        try {
+            if (mode != "局域网") {
+                Log.w("XiangqiLAN", "discard incoming move outside LAN mode: $m")
+                return@post
+            }
+            if (game.play(m)) {
+                board.animateLastMove()
+                updateStatus()
+            } else {
+                Log.e("XiangqiLAN", "rejected incoming move: $m redTurn=${game.redTurn}")
+                status.text = "收到不合法棋步，棋局可能不同步，请重新连接"
+                board.isEnabled = false
+            }
+        } catch (e: Exception) {
+            Log.e("XiangqiLAN", "failed to apply incoming move: $m", e)
+            status.text = "处理对方棋步失败：${e.message ?: "未知错误"}"
+            board.isEnabled = false
+        }
     } }, { s -> main.post {
+        Log.i("XiangqiLAN", "status: $s")
         status.text = s
         when {
             s == "局域网已连接" -> board.isEnabled = true
             s.startsWith("等待对手连接") || s.startsWith("正在连接") -> board.isEnabled = false
-            s.contains("失败") || s.contains("断开") || s.contains("异常") -> {
+            s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") -> {
                 awaitingUndoReply = false
-                board.isEnabled = mode != "局域网"
+                board.isEnabled = false
                 undoButton.isEnabled = true
+                if (mode == "局域网") modeInfo.text = "局域网联机  ·  连接已断开"
             }
         }
     } }, {
@@ -122,12 +143,21 @@ class MainActivity : Activity() {
                 board.setThinking(true)
                 aiThinking = true
                 undoButton.isEnabled = false
+                val searchEpoch = gameEpoch
                 main.postDelayed({
-                    // Take the snapshot on the UI thread. AI search then mutates only this copy.
+                    if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@postDelayed
+                    // Snapshot on the UI thread; background search never touches the rendered game.
                     val analysisPosition = game.copyForAnalysis()
+                    val searchLevel = aiDifficulty
                     Thread {
-                        val ai = analysisPosition.chooseAiMove(aiDifficulty)
+                        val ai = try {
+                            analysisPosition.chooseAiMove(searchLevel)
+                        } catch (e: Exception) {
+                            Log.e("XiangqiAI", "AI search failed", e)
+                            null
+                        }
                         main.post {
+                            if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@post
                             if (ai != null && !game.finished && !game.redTurn && game.play(ai)) board.animateLastMove()
                             board.setThinking(false)
                             aiThinking = false
@@ -239,7 +269,21 @@ class MainActivity : Activity() {
         }
         bottom.addView(undoButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         bottom.addView(actionButton("重新开始", false) {
-            game.reset(); board.invalidate(); updateStatus()
+            gameEpoch++
+            if (mode == "局域网") {
+                lan.disconnect()
+                lanRoleChosen = false
+                board.localSide = 1
+                board.isEnabled = false
+                awaitingUndoReply = false
+                updateModeUi()
+                status.text = "联机已结束，已重置棋局"
+            } else {
+                board.isEnabled = true
+                game.reset()
+                board.invalidate()
+                updateStatus()
+            }
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
@@ -327,6 +371,9 @@ class MainActivity : Activity() {
         text = name; textSize = 13f; gravity = Gravity.CENTER
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
+            gameEpoch++
+            aiThinking = false
+            board.setThinking(false)
             mode = name
             if (name == "局域网") {
                 setLanCollapsed(false)
@@ -474,6 +521,7 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
 
     override fun onDestroy() {
+        gameEpoch++
         lan.close()
         super.onDestroy()
     }
