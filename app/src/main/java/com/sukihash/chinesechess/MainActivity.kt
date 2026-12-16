@@ -55,7 +55,14 @@ class MainActivity : Activity() {
     )
     private val lan = LanManager({ m -> main.post {
         if (game.play(m)) { board.animateLastMove(); updateStatus() } else { status.text = "收到无效棋步，双方棋局可能不同步" }
-    } }, { s -> main.post { status.text = s } }, {
+    } }, { s -> main.post {
+        status.text = s
+        if (s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("握手失败")) {
+            awaitingUndoReply = false
+            board.isEnabled = true
+            undoButton.isEnabled = true
+        }
+    } }, {
         main.post { showUndoRequest() }
     }, { accepted -> main.post {
         awaitingUndoReply = false
@@ -198,8 +205,45 @@ class MainActivity : Activity() {
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         setContentView(root)
+        applyResponsiveLayout()
         applyTheme()
         updateModeUi()
+    }
+
+    private fun applyResponsiveLayout() {
+        val screenHeightDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+        if (screenHeightDp >= 740f) return
+
+        root.setPadding(dp(9), dp(4), dp(9), dp(4))
+        subtitle.visibility = View.GONE
+        title.textSize = 22f
+        statusCard.setPadding(dp(8), dp(4), dp(8), dp(4))
+        statusCard.layoutParams = (statusCard.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(4) }
+        boardFrame.setPadding(dp(2), dp(2), dp(2), dp(2))
+        boardFrame.layoutParams = (boardFrame.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = dp(3); bottomMargin = dp(3)
+        }
+        modeRow.setPadding(dp(2), dp(2), dp(2), dp(2))
+        for (i in 0 until modeRow.childCount) {
+            modeRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+        }
+        difficultyRow.setPadding(dp(2), dp(1), dp(2), dp(1))
+        difficultyRow.layoutParams = (difficultyRow.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(2) }
+        for (i in 0 until difficultyRow.childCount) {
+            difficultyRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(27), 1f)
+        }
+        themeRow.setPadding(dp(1), dp(1), dp(1), dp(1))
+        themeRow.layoutParams = (themeRow.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(2) }
+        themeRow.getChildAt(0).layoutParams = LinearLayout.LayoutParams(dp(38), dp(27))
+        for (i in 1 until themeRow.childCount) {
+            themeRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(27), 1f).apply { marginStart = dp(1) }
+        }
+        val bottomRow = root.getChildAt(root.childCount - 1) as LinearLayout
+        for (i in 1 until bottomRow.childCount) {
+            val lp = bottomRow.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+            lp.height = dp(34)
+            bottomRow.getChildAt(i).layoutParams = lp
+        }
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
