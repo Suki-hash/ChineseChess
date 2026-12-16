@@ -51,10 +51,26 @@ class LanManager(
         io.execute {
             try {
                 if (ip.isBlank()) throw IllegalArgumentException("请先输入房主 IP 地址")
-                onStatus("正在连接 $ip…")
+                // Accept a bare IP, host:port, or a pasted URL such as http://192.168.0.101:39876.
+                var host = ip.trim()
+                if (host.startsWith("http://", ignoreCase = true)) host = host.substringAfter("://")
+                if (host.startsWith("https://", ignoreCase = true)) host = host.substringAfter("://")
+                host = host.substringBefore('/').trim()
+                var targetPort = port
+                if (host.count { it == ':' } == 1) {
+                    val parts = host.split(":", limit = 2)
+                    val parsedPort = parts[1].toIntOrNull()
+                    if (parsedPort != null) {
+                        host = parts[0]
+                        targetPort = parsedPort
+                    }
+                }
+                if (host.isBlank()) throw IllegalArgumentException("IP 地址为空，请输入例如 192.168.0.101")
+                if (targetPort !in 1..65535) throw IllegalArgumentException("端口号无效")
+                onStatus("正在连接 $host:$targetPort…")
                 val peer = Socket()
                 peer.tcpNoDelay = true
-                peer.connect(InetSocketAddress(ip, port), 5000)
+                peer.connect(InetSocketAddress(host, targetPort), 5000)
                 establish(peer)
             } catch (e: Exception) {
                 onStatus("连接失败：${e.message ?: "请检查 IP、端口和网络"}")
