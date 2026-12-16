@@ -229,13 +229,18 @@ class LanManager(
 
     private fun sendRaw(message: String): Boolean {
         val out = writer ?: return false
-        out.println(message)
-        if (out.checkError()) {
+        return try {
+            out.println(message)
+            if (out.checkError()) {
+                connected = false
+                onStatus("发送失败：连接可能已断开")
+                false
+            } else true
+        } catch (e: Exception) {
             connected = false
-            onStatus("发送失败：连接可能已断开")
-            return false
+            onStatus("发送失败：${e.message ?: "连接可能已断开"}")
+            false
         }
-        return true
     }
 
     fun requestUndo(): Boolean = connected && sendRaw("UNDO_REQUEST")
