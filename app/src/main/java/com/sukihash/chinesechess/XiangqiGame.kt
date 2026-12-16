@@ -147,6 +147,23 @@ class XiangqiGame {
         return true
     }
 
+    /**
+     * Creates an isolated position for background AI analysis.
+     * Search mutates its own board while exploring moves, never the board being rendered.
+     */
+    fun copyForAnalysis(): XiangqiGame {
+        val copy = XiangqiGame()
+        for (r in 0..9) for (c in 0..8) copy.board[r][c] = board[r][c]
+        copy.redTurn = redTurn
+        copy.selected = null
+        copy.lastMove = lastMove
+        copy.lastCaptured = lastCaptured
+        copy.lastMoveGaveCheck = lastMoveGaveCheck
+        copy.message = message
+        copy.finished = finished
+        return copy
+    }
+
     // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
     fun chooseAiMove(difficulty: Int = 2): Move? {
         val level = difficulty.coerceIn(1, 5)
@@ -156,8 +173,8 @@ class XiangqiGame {
             val ranked = moves.sortedByDescending { moveOrder(it) }.take(12)
             return ranked.random()
         }
-        val depth = when (level) { 2 -> 1; 3 -> 2; 4 -> 3; else -> 4 }
-        val width = when (level) { 2 -> 8; 3 -> 12; 4 -> 14; else -> 16 }
+        val depth = when (level) { 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 }
+        val width = when (level) { 2 -> 12; 3 -> 16; 4 -> 20; else -> 24 }
         val ordered = orderMoves(moves).take(width)
         var bestMove: Move? = null
         var bestScore = Int.MIN_VALUE
