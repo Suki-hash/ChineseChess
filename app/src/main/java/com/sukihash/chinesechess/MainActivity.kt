@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         when {
             s == "局域网已连接" -> board.isEnabled = true
             s.startsWith("等待对手连接") || s.startsWith("正在连接") -> board.isEnabled = false
-            s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") -> {
+            s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") || s.contains("关闭连接") -> {
                 awaitingUndoReply = false
                 board.isEnabled = false
                 undoButton.isEnabled = true
@@ -276,6 +276,8 @@ class MainActivity : Activity() {
                 board.localSide = 1
                 board.isEnabled = false
                 awaitingUndoReply = false
+                game.reset()
+                board.invalidate()
                 updateModeUi()
                 status.text = "联机已结束，已重置棋局"
             } else {
