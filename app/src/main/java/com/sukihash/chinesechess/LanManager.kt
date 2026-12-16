@@ -25,18 +25,23 @@ class LanManager(
     fun host(port: Int = 39876) {
         closeConnection()
         io.execute {
+            var listening: ServerSocket? = null
             try {
                 val ss = ServerSocket()
+                listening = ss
                 ss.reuseAddress = true
                 ss.bind(InetSocketAddress(port))
                 server = ss
                 onStatus("等待对手连接 · 端口 $port")
                 val peer = ss.accept()
-                server = null
+                if (server === ss) server = null
                 ss.close()
                 establish(peer)
             } catch (e: Exception) {
-                if (server?.isClosed != true) onStatus("创建房间失败：${e.message ?: "网络错误"}")
+                if (listening?.isClosed != true) onStatus("创建房间失败：${e.message ?: "网络错误"}")
+            } finally {
+                if (server === listening) server = null
+                try { listening?.close() } catch (_: Exception) {}
             }
         }
     }
@@ -142,6 +147,8 @@ class LanManager(
         try { server?.close() } catch (_: Exception) {}
         server = null
     }
+
+    fun disconnect() { closeConnection() }
 
     fun close() {
         closeConnection()
