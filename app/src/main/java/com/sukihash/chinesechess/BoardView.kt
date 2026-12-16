@@ -143,7 +143,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        cell = min(w / 9.15f, h / 10.15f).coerceAtLeast(1f)
+        cell = min(w / 8.68f, h / 9.68f).coerceAtLeast(1f)
         left = (w - cell * 8f) / 2f
         top = (h - cell * 9f) / 2f
 
