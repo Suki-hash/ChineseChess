@@ -131,6 +131,9 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
     override fun onDetachedFromWindow() {
         animator.cancel()
+        moveAnimator.cancel()
+        animatingMove = null
+        movingPiece = null
         super.onDetachedFromWindow()
     }
 
