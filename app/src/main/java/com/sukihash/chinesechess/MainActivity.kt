@@ -54,7 +54,7 @@ class MainActivity : Activity() {
         ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
     )
     private val lan = LanManager({ m -> main.post {
-        if (game.play(m)) { board.animateLastMove(); updateStatus() }
+        if (game.play(m)) { board.animateLastMove(); updateStatus() } else { status.text = "收到无效棋步，双方棋局可能不同步" }
     } }, { s -> main.post { status.text = s } }, {
         main.post { showUndoRequest() }
     }, { accepted -> main.post {
@@ -66,6 +66,7 @@ class MainActivity : Activity() {
             status.text = if (accepted) "悔棋失败：没有可撤销的步数" else "对方拒绝了悔棋"
         }
         undoButton.isEnabled = true
+        board.isEnabled = true
     } })
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,6 +180,7 @@ class MainActivity : Activity() {
                     if (!lan.requestUndo()) { status.text = "尚未连接到对手"; return@actionButton }
                     awaitingUndoReply = true
                     undoButton.isEnabled = false
+                    board.isEnabled = false
                     status.text = "已发送悔棋申请，等待对方回应…"
                 }
             } else {
@@ -212,7 +214,10 @@ class MainActivity : Activity() {
     private fun modeButton(name: String): TextView = TextView(this).apply {
         text = name; textSize = 13f; gravity = Gravity.CENTER
         setOnClickListener {
+            if (mode == "局域网" && name != "局域网") lan.disconnect()
             mode = name
+            board.isEnabled = true
+            awaitingUndoReply = false
             board.localSide = if (name == "同机双人") 0 else 1
             game.reset(); board.invalidate()
             updateModeUi(); updateStatus()
@@ -307,10 +312,11 @@ class MainActivity : Activity() {
             .setPositiveButton("同意") { _, _ ->
                 val ok = game.undoLast()
                 lan.respondUndo(ok)
+                board.isEnabled = true
                 if (ok) { board.invalidate(); status.text = "已同意悔棋" }
             }
-            .setNegativeButton("拒绝") { _, _ -> lan.respondUndo(false); status.text = "已拒绝悔棋申请" }
-            .setOnCancelListener { lan.respondUndo(false) }
+            .setNegativeButton("拒绝") { _, _ -> lan.respondUndo(false); board.isEnabled = true; status.text = "已拒绝悔棋申请" }
+            .setOnCancelListener { lan.respondUndo(false); board.isEnabled = true }
             .show()
     }
 
