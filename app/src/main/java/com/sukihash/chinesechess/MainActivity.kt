@@ -57,10 +57,14 @@ class MainActivity : Activity() {
         if (game.play(m)) { board.animateLastMove(); updateStatus() } else { status.text = "收到无效棋步，双方棋局可能不同步" }
     } }, { s -> main.post {
         status.text = s
-        if (s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("握手失败")) {
-            awaitingUndoReply = false
-            board.isEnabled = true
-            undoButton.isEnabled = true
+        when {
+            s == "局域网已连接" -> board.isEnabled = true
+            s.startsWith("等待对手连接") || s.startsWith("正在连接") -> board.isEnabled = false
+            s.contains("失败") || s.contains("断开") || s.contains("异常") -> {
+                awaitingUndoReply = false
+                board.isEnabled = mode != "局域网"
+                undoButton.isEnabled = true
+            }
         }
     } }, {
         main.post { showUndoRequest() }
@@ -167,11 +171,11 @@ class MainActivity : Activity() {
         lanPanel.addView(ip, LinearLayout.LayoutParams(-1, dp(42)))
         val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         netRow.addView(actionButton("创建房间", true) {
-            mode = "局域网"; board.localSide = 1; game.reset(); board.invalidate()
+            mode = "局域网"; board.localSide = 1; board.isEnabled = false; game.reset(); board.invalidate()
             updateModeUi(); lan.host(); status.text = "等待对方加入 · 端口 39876"
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         netRow.addView(actionButton("加入房间", false) {
-            mode = "局域网"; board.localSide = -1; game.reset(); board.invalidate()
+            mode = "局域网"; board.localSide = -1; board.isEnabled = false; game.reset(); board.invalidate()
             updateModeUi(); status.text = "正在连接房间…"; lan.connect(ip.text.toString().trim())
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
         lanPanel.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -260,7 +264,7 @@ class MainActivity : Activity() {
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
             mode = name
-            board.isEnabled = true
+            board.isEnabled = name != "局域网"
             awaitingUndoReply = false
             board.localSide = if (name == "同机双人") 0 else 1
             game.reset(); board.invalidate()
