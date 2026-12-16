@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var undoButton: Button
     private var awaitingUndoReply = false
     private var aiThinking = false
+    private var lanRoleChosen = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
     private val main = Handler(Looper.getMainLooper())
@@ -122,8 +123,10 @@ class MainActivity : Activity() {
                 aiThinking = true
                 undoButton.isEnabled = false
                 main.postDelayed({
+                    // Take the snapshot on the UI thread. AI search then mutates only this copy.
+                    val analysisPosition = game.copyForAnalysis()
                     Thread {
-                        val ai = game.chooseAiMove(aiDifficulty)
+                        val ai = analysisPosition.chooseAiMove(aiDifficulty)
                         main.post {
                             if (ai != null && !game.finished && !game.redTurn && game.play(ai)) board.animateLastMove()
                             board.setThinking(false)
@@ -201,12 +204,12 @@ class MainActivity : Activity() {
         lanContent.addView(ip, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
         val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         netRow.addView(actionButton("创建房间", false) {
-            mode = "局域网"; board.localSide = 1; board.isEnabled = false; game.reset(); board.invalidate()
-            updateModeUi(); lan.host(); status.text = "等待对方加入 · 端口 39876"
+            mode = "局域网"; lanRoleChosen = true; board.localSide = 1; board.isEnabled = false; game.reset(); board.invalidate()
+            updateModeUi(); lan.host(); status.text = "等待对方加入 · 你执红方 · 端口 39876"
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
         netRow.addView(actionButton("手动加入", false) {
-            mode = "局域网"; board.localSide = -1; board.isEnabled = false; game.reset(); board.invalidate()
-            updateModeUi(); status.text = "正在连接房间…"; lan.connect(ip.text.toString().trim())
+            mode = "局域网"; lanRoleChosen = true; board.localSide = -1; board.isEnabled = false; game.reset(); board.invalidate()
+            updateModeUi(); status.text = "正在连接房间 · 你执黑方…"; lan.connect(ip.text.toString().trim())
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
         lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         lanPanel.addView(lanContent)
@@ -260,12 +263,13 @@ class MainActivity : Activity() {
         val t = themes[selectedTheme]
         val item = actionButton("${room.name}   ${room.ip}:${room.port}   ·   点击加入", false) {
             mode = "局域网"
+            lanRoleChosen = true
             board.localSide = -1
             board.isEnabled = false
             game.reset()
             board.invalidate()
             updateModeUi()
-            status.text = "正在连接 ${room.ip}…"
+            status.text = "正在连接 ${room.ip} · 你执黑方…"
             lan.connect(room)
         }
         item.tag = "${room.ip}:${room.port}"
@@ -324,7 +328,10 @@ class MainActivity : Activity() {
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
             mode = name
-            if (name == "局域网") setLanCollapsed(false)
+            if (name == "局域网") {
+                setLanCollapsed(false)
+                lanRoleChosen = false
+            }
             board.isEnabled = name != "局域网"
             awaitingUndoReply = false
             board.localSide = if (name == "同机双人") 0 else 1
@@ -441,7 +448,8 @@ class MainActivity : Activity() {
     private fun updateModeUi() {
         modeInfo.text = when (mode) {
             "人机" -> "人机对弈  ·  你执红方"
-            "局域网" -> "局域网联机  ·  TCP"
+            "局域网" -> if (!lanRoleChosen) "局域网联机  ·  选择创建或加入房间" else
+                "局域网联机  ·  你执${if (board.localSide == 1) "红方" else "黑方"}"
             else -> "同设备双人  ·  双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
