@@ -266,7 +266,7 @@ class XiangqiGame {
 
     private fun checkSearchTime(context: SearchContext) {
         context.nodes++
-        if ((context.nodes and 63) == 0 && System.nanoTime() >= context.deadlineNanos) {
+        if ((context.nodes and 15) == 0 && System.nanoTime() >= context.deadlineNanos) {
             throw SearchTimeout
         }
     }
