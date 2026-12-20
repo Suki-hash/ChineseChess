@@ -214,8 +214,33 @@ class XiangqiGame {
 
     // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
     // Iterative deepening guarantees a usable move even when the time budget expires.
-    private class SearchContext(val deadlineNanos: Long) {
+    private class SearchContext(val deadlineNanos: Long, initialHash: Long) {
         var nodes: Int = 0
+        var hash: Long = initialHash
+        val table = arrayOfNulls<TTEntry>(1 shl 16)
+    }
+
+    private data class TTEntry(val key: Long, val depth: Int, val score: Int, val flag: Int, val bestMove: Move?)
+
+    private object SearchZobrist {
+        private val keys = Array(2) { Array(7) { LongArray(90) } }
+        val sideKey: Long
+        init {
+            var state = 0x6A09E667F3BCC909L
+            fun next(): Long {
+                state += -7046029254386353131L
+                var z = state
+                z = (z xor (z ushr 30)) * -4658895280553007687L
+                z = (z xor (z ushr 27)) * -7723592293110705685L
+                return z xor (z ushr 31)
+            }
+            for (side in 0..1) for (kind in 0..6) for (sq in 0 until 90) keys[side][kind][sq] = next()
+            sideKey = next()
+        }
+        fun piece(side: Int, kind: Char, square: Int): Long = keys[if (side == 1) 1 else 0][kindIndex(kind)][square]
+        private fun kindIndex(kind: Char): Int = when (kind.lowercaseChar()) {
+            'k' -> 0; 'a' -> 1; 'e' -> 2; 'h' -> 3; 'r' -> 4; 'c' -> 5; 'p' -> 6; else -> 0
+        }
     }
 
     private object SearchTimeout : RuntimeException()
@@ -233,7 +258,7 @@ class XiangqiGame {
         val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 24 }
         val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2200L }
         val deadline = System.nanoTime() + timeLimitMs * 1_000_000L
-        val context = SearchContext(deadline)
+        val context = SearchContext(deadline, calculateSearchHash(-1))
         val ordered = orderMoves(moves).take(width)
         var bestMove: Move = ordered.firstOrNull() ?: moves.first()
 
@@ -311,37 +336,87 @@ class XiangqiGame {
     ): Int {
         checkSearchTime(context)
         if (depth <= 0) return evaluate(side)
-        val moves = orderMoves(legalMoves(side)).take(width)
-        if (moves.isEmpty()) return if (inCheck(side)) -900_000 else 0
+
+        val alphaOriginal = alphaStart
         var alpha = alphaStart
-        val beta = betaStart
+        var beta = betaStart
+        val slot = (context.hash xor (context.hash ushr 32)).toInt() and (context.table.size - 1)
+        val cached = context.table[slot]?.takeIf { it.key == context.hash }
+        if (cached != null && cached.depth >= depth) {
+            when (cached.flag) {
+                TT_EXACT -> return cached.score
+                TT_LOWER -> alpha = maxOf(alpha, cached.score)
+                TT_UPPER -> beta = minOf(beta, cached.score)
+            }
+            if (alpha >= beta) return cached.score
+        }
+
+        val allMoves = orderMoves(legalMoves(side))
+        if (allMoves.isEmpty()) return if (inCheck(side)) -900_000 else 0
+        val moves = if (cached?.bestMove != null) {
+            (listOf(cached.bestMove) + allMoves.filter { it != cached.bestMove }).take(width)
+        } else allMoves.take(width)
         var best = Int.MIN_VALUE
+        var bestMove: Move? = null
         for (move in moves) {
-            val undo = applySearchMove(move)
+            val undo = applySearchMove(move, context)
             val score = try {
                 -search(depth - 1, -side, -beta, -alpha, width, context)
             } finally {
-                undoSearchMove(move, undo)
+                undoSearchMove(move, undo, context)
             }
-            if (score > best) best = score
+            if (score > best) { best = score; bestMove = move }
             if (score > alpha) alpha = score
             if (alpha >= beta) break
+        }
+        val flag = when {
+            best <= alphaOriginal -> TT_UPPER
+            best >= betaStart -> TT_LOWER
+            else -> TT_EXACT
+        }
+        val previous = context.table[slot]
+        if (previous == null || previous.key != context.hash || depth >= previous.depth) {
+            context.table[slot] = TTEntry(context.hash, depth, best, flag, bestMove)
         }
         return best
     }
 
-    private data class SearchUndo(val moved: Piece?, val captured: Piece?)
+    private data class SearchUndo(val moved: Piece?, val captured: Piece?, val oldHash: Long)
 
-    private fun applySearchMove(move: Move): SearchUndo {
-        val undo = SearchUndo(board[move.fr][move.fc], board[move.tr][move.tc])
-        board[move.tr][move.tc] = undo.moved
+    private fun calculateSearchHash(side: Int): Long {
+        var hash = if (side == 1) SearchZobrist.sideKey else 0L
+        for (r in 0..9) for (c in 0..8) {
+            val p = board[r][c] ?: continue
+            hash = hash xor SearchZobrist.piece(p.side, p.kind, r * 9 + c)
+        }
+        return hash
+    }
+
+    private fun applySearchMove(move: Move, context: SearchContext): SearchUndo {
+        val moved = board[move.fr][move.fc]
+        val captured = board[move.tr][move.tc]
+        val undo = SearchUndo(moved, captured, context.hash)
+        if (moved != null) {
+            context.hash = context.hash xor SearchZobrist.piece(moved.side, moved.kind, move.fr * 9 + move.fc)
+            if (captured != null) context.hash = context.hash xor SearchZobrist.piece(captured.side, captured.kind, move.tr * 9 + move.tc)
+            context.hash = context.hash xor SearchZobrist.piece(moved.side, moved.kind, move.tr * 9 + move.tc)
+        }
+        context.hash = context.hash xor SearchZobrist.sideKey
+        board[move.tr][move.tc] = moved
         board[move.fr][move.fc] = null
         return undo
     }
 
-    private fun undoSearchMove(move: Move, undo: SearchUndo) {
+    private fun undoSearchMove(move: Move, undo: SearchUndo, context: SearchContext) {
         board[move.fr][move.fc] = undo.moved
         board[move.tr][move.tc] = undo.captured
+        context.hash = undo.oldHash
+    }
+
+    private companion object {
+        const val TT_EXACT = 0
+        const val TT_LOWER = 1
+        const val TT_UPPER = 2
     }
 
     fun copyPosition(): Array<Array<Piece?>> = Array(10) { r -> Array(9) { c -> board[r][c] } }
