@@ -249,11 +249,11 @@ class XiangqiGame {
 
     private object SearchTimeout : RuntimeException()
 
-    fun chooseAiMove(difficulty: Int = 2): Move? {
+    fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null): Move? {
         val level = difficulty.coerceIn(1, 6)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
-        if (level == 6) return chooseParallelAiMove(moves)
+        if (level == 6) return chooseParallelAiMove(moves, timeBudgetMs ?: 2_000L)
         if (level == 1) {
             val ranked = moves.sortedByDescending { moveOrder(it) }.take(10)
             return ranked.random()
@@ -262,7 +262,7 @@ class XiangqiGame {
         val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 6 }
         val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 24 }
         val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2200L }
-        val deadline = System.nanoTime() + timeLimitMs * 1_000_000L
+        val deadline = System.nanoTime() + (timeBudgetMs ?: timeLimitMs) * 1_000_000L
         val context = SearchContext(deadline, calculateSearchHash(-1))
         val ordered = orderMoves(moves).take(width)
         var bestMove: Move = ordered.firstOrNull() ?: moves.first()
@@ -299,9 +299,9 @@ class XiangqiGame {
      * Root-parallel extreme search. Each root move gets an isolated board and
      * transposition table; workers never mutate another worker's position.
      */
-    private fun chooseParallelAiMove(moves: List<Move>): Move? {
+    private fun chooseParallelAiMove(moves: List<Move>, timeBudgetMs: Long): Move? {
         if (moves.isEmpty()) return null
-        val deadline = System.nanoTime() + 4_000_000_000L
+        val deadline = System.nanoTime() + timeBudgetMs.coerceAtLeast(100L) * 1_000_000L
         val ordered = orderMoves(moves)
         var bestMove = ordered.first()
         val contexts = ordered.associateWith {
@@ -365,6 +365,37 @@ class XiangqiGame {
             executor.awaitTermination(100, TimeUnit.MILLISECONDS)
         }
         return bestMove
+    }
+
+
+    /**
+     * Searches a small set of likely human moves while the human is thinking.
+     * Results are reported incrementally and are safe to reuse only for the
+     * exact human move that was predicted.
+     */
+    fun ponderResponses(
+        maxCandidates: Int = 3,
+        perCandidateBudgetMs: Long = 350L,
+        onResult: (Move, Move) -> Unit
+    ) {
+        if (!redTurn || finished) return
+        val candidates = legalMoves(1)
+            .sortedByDescending { moveOrder(it) }
+            .take(maxCandidates.coerceIn(1, 4))
+        for (humanMove in candidates) {
+            if (Thread.currentThread().isInterrupted) return
+            val predicted = copyForAnalysis()
+            if (!predicted.play(humanMove) || predicted.finished) continue
+            val reply = try {
+                predicted.chooseAiMove(6, perCandidateBudgetMs)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            } catch (_: Exception) {
+                null
+            }
+            if (reply != null && !Thread.currentThread().isInterrupted) onResult(humanMove, reply)
+        }
     }
 
     private fun checkSearchTime(context: SearchContext) {
