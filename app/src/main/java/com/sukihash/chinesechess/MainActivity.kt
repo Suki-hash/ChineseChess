@@ -291,6 +291,7 @@ class MainActivity : Activity() {
                 game.reset()
                 board.invalidate()
                 updateStatus()
+                startPondering()
             }
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
@@ -299,6 +300,7 @@ class MainActivity : Activity() {
         applyResponsiveLayout()
         applyTheme()
         updateModeUi()
+        startPondering()
     }
 
 
@@ -417,6 +419,7 @@ class MainActivity : Activity() {
             board.localSide = if (name == "同机双人") 0 else 1
             game.reset(); board.invalidate()
             updateModeUi(); updateStatus()
+            startPondering()
         }
     }
 
