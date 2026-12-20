@@ -353,8 +353,9 @@ class XiangqiGame {
 
         val allMoves = orderMoves(legalMoves(side))
         if (allMoves.isEmpty()) return if (inCheck(side)) -900_000 else 0
-        val moves = if (cached?.bestMove != null) {
-            (listOf(cached.bestMove) + allMoves.filter { it != cached.bestMove }).take(width)
+        val ttMove = cached?.bestMove
+        val moves = if (ttMove != null) {
+            (listOf(ttMove) + allMoves.filter { it != ttMove }).take(width)
         } else allMoves.take(width)
         var best = Int.MIN_VALUE
         var bestMove: Move? = null
