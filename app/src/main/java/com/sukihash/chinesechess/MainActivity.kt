@@ -186,7 +186,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(3), dp(4), dp(3))
         }
-        listOf("简单", "普通", "困难", "专家", "大师").forEachIndexed { index, name ->
+        listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
             difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
         }
         root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
