@@ -229,9 +229,9 @@ class XiangqiGame {
             return ranked.random()
         }
 
-        val maxDepth = when (level) { 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 }
-        val width = when (level) { 2 -> 8; 3 -> 12; 4 -> 16; else -> 20 }
-        val timeLimitMs = when (level) { 2 -> 250L; 3 -> 450L; 4 -> 750L; else -> 1100L }
+        val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 6 }
+        val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 24 }
+        val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2200L }
         val deadline = System.nanoTime() + timeLimitMs * 1_000_000L
         val context = SearchContext(deadline)
         val ordered = orderMoves(moves).take(width)
