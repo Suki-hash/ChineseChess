@@ -165,26 +165,62 @@ class XiangqiGame {
     }
 
     // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
+    // Iterative deepening guarantees a usable move even when the time budget expires.
+    private class SearchContext(val deadlineNanos: Long) {
+        var nodes: Int = 0
+    }
+
+    private object SearchTimeout : RuntimeException()
+
     fun chooseAiMove(difficulty: Int = 2): Move? {
         val level = difficulty.coerceIn(1, 5)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
         if (level == 1) {
-            val ranked = moves.sortedByDescending { moveOrder(it) }.take(12)
+            val ranked = moves.sortedByDescending { moveOrder(it) }.take(10)
             return ranked.random()
         }
-        val depth = when (level) { 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 }
-        val width = when (level) { 2 -> 12; 3 -> 16; 4 -> 20; else -> 24 }
+
+        val maxDepth = when (level) { 2 -> 2; 3 -> 3; 4 -> 4; else -> 5 }
+        val width = when (level) { 2 -> 8; 3 -> 12; 4 -> 16; else -> 20 }
+        val timeLimitMs = when (level) { 2 -> 250L; 3 -> 450L; 4 -> 750L; else -> 1100L }
+        val deadline = System.nanoTime() + timeLimitMs * 1_000_000L
+        val context = SearchContext(deadline)
         val ordered = orderMoves(moves).take(width)
-        var bestMove: Move? = null
-        var bestScore = Int.MIN_VALUE
-        for (move in ordered) {
-            val undo = applySearchMove(move)
-            val score = -search(depth - 1, 1, -1_000_000, 1_000_000, width)
-            undoSearchMove(move, undo)
-            if (score > bestScore) { bestScore = score; bestMove = move }
+        var bestMove: Move = ordered.firstOrNull() ?: moves.first()
+
+        for (depth in 1..maxDepth) {
+            var iterationBest: Move? = null
+            var iterationBestScore = Int.MIN_VALUE
+            var alpha = -1_000_000
+            try {
+                for (move in ordered) {
+                    checkSearchTime(context)
+                    val undo = applySearchMove(move)
+                    val score = try {
+                        -search(depth - 1, 1, -1_000_000, -alpha, width, context)
+                    } finally {
+                        undoSearchMove(move, undo)
+                    }
+                    if (score > iterationBestScore) {
+                        iterationBestScore = score
+                        iterationBest = move
+                    }
+                    if (score > alpha) alpha = score
+                }
+                if (iterationBest != null) bestMove = iterationBest
+            } catch (_: SearchTimeout) {
+                break
+            }
         }
-        return bestMove ?: moves.first()
+        return bestMove
+    }
+
+    private fun checkSearchTime(context: SearchContext) {
+        context.nodes++
+        if ((context.nodes and 63) == 0 && System.nanoTime() >= context.deadlineNanos) {
+            throw SearchTimeout
+        }
     }
 
     private fun moveOrder(move: Move): Int {
@@ -217,7 +253,15 @@ class XiangqiGame {
         return score
     }
 
-    private fun search(depth: Int, side: Int, alphaStart: Int, betaStart: Int, width: Int): Int {
+    private fun search(
+        depth: Int,
+        side: Int,
+        alphaStart: Int,
+        betaStart: Int,
+        width: Int,
+        context: SearchContext
+    ): Int {
+        checkSearchTime(context)
         if (depth <= 0) return evaluate(side)
         val moves = orderMoves(legalMoves(side)).take(width)
         if (moves.isEmpty()) return if (inCheck(side)) -900_000 else 0
@@ -226,8 +270,11 @@ class XiangqiGame {
         var best = Int.MIN_VALUE
         for (move in moves) {
             val undo = applySearchMove(move)
-            val score = -search(depth - 1, -side, -beta, -alpha, width)
-            undoSearchMove(move, undo)
+            val score = try {
+                -search(depth - 1, -side, -beta, -alpha, width, context)
+            } finally {
+                undoSearchMove(move, undo)
+            }
             if (score > best) best = score
             if (score > alpha) alpha = score
             if (alpha >= beta) break
