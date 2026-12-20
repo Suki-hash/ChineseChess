@@ -269,11 +269,11 @@ class XiangqiGame {
             try {
                 for (move in ordered) {
                     checkSearchTime(context)
-                    val undo = applySearchMove(move)
+                    val undo = applySearchMove(move, context)
                     val score = try {
                         -search(depth - 1, 1, -1_000_000, -alpha, width, context)
                     } finally {
-                        undoSearchMove(move, undo)
+                        undoSearchMove(move, undo, context)
                     }
                     if (score > iterationBestScore) {
                         iterationBestScore = score
