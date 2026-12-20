@@ -47,16 +47,64 @@ class XiangqiGame {
         val out = mutableListOf<Move>()
         for (r in 0..9) for (c in 0..8) {
             val p = board[r][c] ?: continue
-            if (p.side == side) {
-                for (tr in 0..9) for (tc in 0..8) {
-                    val m = Move(r,c,tr,tc)
-                    if (pseudoLegal(m,p) && !leavesInCheck(m,side)) out.add(m)
-                }
+            if (p.side != side) continue
+            for ((tr, tc) in candidateTargets(r, c, p)) {
+                val m = Move(r, c, tr, tc)
+                if (pseudoLegal(m, p) && !leavesInCheck(m, side)) out.add(m)
             }
         }
         return out
     }
 
+    // Generate only destinations that can be reached by this piece's movement pattern.
+    // pseudoLegal remains the final authority for blockers, palace limits and captures.
+    private fun candidateTargets(r: Int, c: Int, p: Piece): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>(24)
+        fun add(tr: Int, tc: Int) {
+            if (inside(tr, tc)) out.add(tr to tc)
+        }
+        when (p.kind.lowercaseChar()) {
+            'k', 'a' -> {
+                for (dr in -1..1) for (dc in -1..1) {
+                    if (abs(dr) + abs(dc) == 1 || (p.kind.lowercaseChar() == 'a' && abs(dr) == 1 && abs(dc) == 1)) {
+                        add(r + dr, c + dc)
+                    }
+                }
+            }
+            'e' -> {
+                for (dr in listOf(-2, 2)) for (dc in listOf(-2, 2)) add(r + dr, c + dc)
+            }
+            'h' -> {
+                add(r - 2, c - 1); add(r - 2, c + 1)
+                add(r + 2, c - 1); add(r + 2, c + 1)
+                add(r - 1, c - 2); add(r - 1, c + 2)
+                add(r + 1, c - 2); add(r + 1, c + 2)
+            }
+            'r', 'c' -> {
+                val directions = arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+                for ((dr, dc) in directions) {
+                    var tr = r + dr
+                    var tc = c + dc
+                    while (inside(tr, tc)) {
+                        add(tr, tc)
+                        if (board[tr][tc] != null) {
+                            if (p.kind.lowercaseChar() == 'r') break
+                        }
+                        tr += dr
+                        tc += dc
+                    }
+                }
+            }
+            'p' -> {
+                val forward = if (p.side == 1) -1 else 1
+                add(r + forward, c)
+                if ((p.side == 1 && r <= 4) || (p.side == -1 && r >= 5)) {
+                    add(r, c - 1); add(r, c + 1)
+                }
+            }
+        }
+        return out
+    }
     private fun inside(r:Int,c:Int) = r in 0..9 && c in 0..8
     private fun palace(r:Int,c:Int,side:Int) = c in 3..5 && if (side == 1) r in 7..9 else r in 0..2
     private fun pseudoLegal(m:Move,p:Piece):Boolean {
