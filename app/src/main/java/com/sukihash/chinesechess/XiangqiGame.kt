@@ -328,6 +328,7 @@ class XiangqiGame {
                     submitted++
                 }
                 var completed = 0
+                var successful = 0
                 var iterationBest: Move? = null
                 var iterationBestScore = Int.MIN_VALUE
                 var timedOut = false
@@ -345,6 +346,7 @@ class XiangqiGame {
                     try {
                         val (move, score) = future.get()
                         completed++
+                        successful++
                         if (score > iterationBestScore) {
                             iterationBestScore = score
                             iterationBest = move
@@ -353,7 +355,7 @@ class XiangqiGame {
                         completed++
                     }
                 }
-                if (timedOut || completed != submitted) break
+                if (timedOut || completed != submitted || successful != submitted) break
                 if (iterationBest != null) bestMove = iterationBest
             }
         } catch (_: InterruptedException) {
