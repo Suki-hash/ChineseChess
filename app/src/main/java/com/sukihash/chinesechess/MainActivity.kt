@@ -15,6 +15,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 
 private data class ChessTheme(
     val name: String, val bg: Int, val panel: Int, val accent: Int, val muted: Int,
@@ -48,6 +49,9 @@ class MainActivity : Activity() {
     private var awaitingUndoReply = false
     private var aiThinking = false
     private var gameEpoch = 0L
+    @Volatile private var ponderEpoch = 0L
+    @Volatile private var ponderThread: Thread? = null
+    private val ponderResults = ConcurrentHashMap<Move, Move>()
     private var lanRoleChosen = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
@@ -138,36 +142,37 @@ class MainActivity : Activity() {
             board.animateLastMove()
             updateStatus()
             if (mode == "人机" && !game.redTurn && !game.finished) {
+                val predictedReply = if (aiDifficulty == 6) ponderResults.remove(move) else null
+                stopPondering()
                 status.text = "电脑思考中…"
                 board.isEnabled = false
                 board.setThinking(true)
                 aiThinking = true
                 undoButton.isEnabled = false
                 val searchEpoch = gameEpoch
-                main.postDelayed({
-                    if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@postDelayed
-                    // Snapshot on the UI thread; background search never touches the rendered game.
-                    val analysisPosition = game.copyForAnalysis()
-                    val searchLevel = aiDifficulty
-                    Thread {
-                        val ai = try {
-                            analysisPosition.chooseAiMove(searchLevel)
-                        } catch (e: Exception) {
-                            Log.e("XiangqiAI", "AI search failed", e)
-                            null
+                val analysisPosition = game.copyForAnalysis()
+                val searchLevel = aiDifficulty
+                Thread {
+                    val ai = predictedReply ?: try {
+                        analysisPosition.chooseAiMove(searchLevel)
+                    } catch (e: Exception) {
+                        Log.e("XiangqiAI", "AI search failed", e)
+                        null
+                    }
+                    main.post {
+                        if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@post
+                        if (ai != null && !game.finished && !game.redTurn && game.play(ai)) {
+                            board.animateLastMove()
+                            if (aiDifficulty == 6 && !game.finished) startPondering()
                         }
-                        main.post {
-                            if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@post
-                            if (ai != null && !game.finished && !game.redTurn && game.play(ai)) board.animateLastMove()
-                            board.setThinking(false)
-                            aiThinking = false
-                            undoButton.isEnabled = true
-                            board.isEnabled = true
-                            board.invalidate()
-                            updateStatus()
-                        }
-                    }.start()
-                }, 220)
+                        board.setThinking(false)
+                        aiThinking = false
+                        undoButton.isEnabled = true
+                        board.isEnabled = true
+                        board.invalidate()
+                        updateStatus()
+                    }
+                }.start()
             }
         }
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
@@ -270,6 +275,7 @@ class MainActivity : Activity() {
         bottom.addView(undoButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
         bottom.addView(actionButton("重新开始", false) {
             gameEpoch++
+            stopPondering()
             if (mode == "局域网") {
                 lan.disconnect()
                 lanRoleChosen = false
@@ -293,6 +299,30 @@ class MainActivity : Activity() {
         applyResponsiveLayout()
         applyTheme()
         updateModeUi()
+    }
+
+
+    private fun stopPondering() {
+        ponderEpoch++
+        ponderThread?.interrupt()
+        ponderThread = null
+        ponderResults.clear()
+    }
+
+    private fun startPondering() {
+        stopPondering()
+        if (mode != "人机" || aiDifficulty != 6 || !game.redTurn || game.finished) return
+        val token = ponderEpoch
+        val snapshot = game.copyForAnalysis()
+        val worker = Thread {
+            snapshot.ponderResponses(maxCandidates = 3, perCandidateBudgetMs = 350L) { humanMove, reply ->
+                if (token == ponderEpoch && !Thread.currentThread().isInterrupted) {
+                    ponderResults[humanMove] = reply
+                }
+            }
+        }.apply { name = "Xiangqi-Ponder"; isDaemon = true }
+        ponderThread = worker
+        worker.start()
     }
 
     private fun setLanCollapsed(collapsed: Boolean) {
@@ -374,6 +404,7 @@ class MainActivity : Activity() {
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
             gameEpoch++
+            stopPondering()
             aiThinking = false
             board.setThinking(false)
             mode = name
@@ -393,6 +424,7 @@ class MainActivity : Activity() {
         text = name; textSize = 12f; gravity = Gravity.CENTER
         setOnClickListener {
             aiDifficulty = level
+            if (level == 6) startPondering() else stopPondering()
             for (i in 0 until difficultyRow.childCount) {
                 val child = difficultyRow.getChildAt(i) as TextView
                 val selected = i + 1 == aiDifficulty
@@ -524,6 +556,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         gameEpoch++
+        stopPondering()
         lan.close()
         super.onDestroy()
     }
