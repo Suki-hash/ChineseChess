@@ -1,6 +1,10 @@
 package com.sukihash.chinesechess
 
 import kotlin.math.abs
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 data class Move(val fr: Int, val fc: Int, val tr: Int, val tc: Int)
 data class Piece(val side: Int, val kind: Char)
@@ -214,10 +218,10 @@ class XiangqiGame {
 
     // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
     // Iterative deepening guarantees a usable move even when the time budget expires.
-    private class SearchContext(val deadlineNanos: Long, initialHash: Long) {
+    private class SearchContext(val deadlineNanos: Long, initialHash: Long, tableSize: Int = 1 shl 16) {
         var nodes: Int = 0
         var hash: Long = initialHash
-        val table = arrayOfNulls<TTEntry>(1 shl 16)
+        val table = arrayOfNulls<TTEntry>(tableSize)
     }
 
     private data class TTEntry(val key: Long, val depth: Int, val score: Int, val flag: Int, val bestMove: Move?)
@@ -246,9 +250,10 @@ class XiangqiGame {
     private object SearchTimeout : RuntimeException()
 
     fun chooseAiMove(difficulty: Int = 2): Move? {
-        val level = difficulty.coerceIn(1, 5)
+        val level = difficulty.coerceIn(1, 6)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
+        if (level == 6) return chooseParallelAiMove(moves)
         if (level == 1) {
             val ranked = moves.sortedByDescending { moveOrder(it) }.take(10)
             return ranked.random()
@@ -285,6 +290,77 @@ class XiangqiGame {
             } catch (_: SearchTimeout) {
                 break
             }
+        }
+        return bestMove
+    }
+
+
+    /**
+     * Root-parallel extreme search. Each root move gets an isolated board and
+     * transposition table; workers never mutate another worker's position.
+     */
+    private fun chooseParallelAiMove(moves: List<Move>): Move? {
+        if (moves.isEmpty()) return null
+        val deadline = System.nanoTime() + 4_000_000_000L
+        val ordered = orderMoves(moves)
+        var bestMove = ordered.first()
+        val contexts = ordered.associateWith {
+            SearchContext(deadline, calculateSearchHash(-1), 1 shl 12)
+        }
+        val executor = Executors.newFixedThreadPool(minOf(6, ordered.size))
+        val completion = ExecutorCompletionService<Pair<Move, Int>>(executor)
+        try {
+            for (depth in 1..12) {
+                if (System.nanoTime() >= deadline) break
+                var submitted = 0
+                for (move in ordered) {
+                    val context = contexts.getValue(move)
+                    completion.submit(Callable {
+                        val position = copyForAnalysis()
+                        val undo = position.applySearchMove(move, context)
+                        val score = try {
+                            -position.search(depth - 1, 1, -1_000_000, 1_000_000, 36, context)
+                        } finally {
+                            position.undoSearchMove(move, undo, context)
+                        }
+                        move to score
+                    })
+                    submitted++
+                }
+                var completed = 0
+                var iterationBest: Move? = null
+                var iterationBestScore = Int.MIN_VALUE
+                var timedOut = false
+                while (completed < submitted) {
+                    val remaining = deadline - System.nanoTime()
+                    if (remaining <= 0L) {
+                        timedOut = true
+                        break
+                    }
+                    val future = completion.poll(remaining, TimeUnit.NANOSECONDS)
+                    if (future == null) {
+                        timedOut = true
+                        break
+                    }
+                    try {
+                        val (move, score) = future.get()
+                        completed++
+                        if (score > iterationBestScore) {
+                            iterationBestScore = score
+                            iterationBest = move
+                        }
+                    } catch (_: Exception) {
+                        completed++
+                    }
+                }
+                if (timedOut || completed != submitted) break
+                if (iterationBest != null) bestMove = iterationBest
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(100, TimeUnit.MILLISECONDS)
         }
         return bestMove
     }
