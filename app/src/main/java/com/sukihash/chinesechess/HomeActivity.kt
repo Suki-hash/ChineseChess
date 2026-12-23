@@ -78,7 +78,7 @@ class HomeActivity : Activity() {
         })
         heroText.addView(label("在方寸棋盘间，见招拆招。", 12f, Color.rgb(232, 235, 212), false, Gravity.START))
         hero.addView(heroText, LinearLayout.LayoutParams(0, dp(150), 1f))
-        hero.addView(MiniBoardView(), LinearLayout.LayoutParams(dp(100), dp(132)))
+        hero.addView(MiniBoardView(this), LinearLayout.LayoutParams(dp(100), dp(132)))
         content.addView(hero, LinearLayout.LayoutParams(-1, dp(190)).apply { bottomMargin = dp(26) })
 
         content.addView(sectionTitle("开始对弈"))
