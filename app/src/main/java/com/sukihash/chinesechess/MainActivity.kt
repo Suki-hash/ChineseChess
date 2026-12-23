@@ -43,6 +43,8 @@ class MainActivity : Activity() {
     private lateinit var subtitle: TextView
     private lateinit var headerMark: TextView
     private lateinit var statusCard: LinearLayout
+    private lateinit var redPlayer: TextView
+    private lateinit var blackPlayer: TextView
     private lateinit var boardFrame: LinearLayout
     private lateinit var root: LinearLayout
     private lateinit var controlsStack: LinearLayout
@@ -139,8 +141,23 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         modeInfo = label("人机对弈 · 你执红方", 11f, Color.GRAY, true)
+        val playerStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, dp(5))
+        }
+        redPlayer = label("红方  ·  你", 12f, Color.BLACK, true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        blackPlayer = label("黑方  ·  电脑", 12f, Color.GRAY, false).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        playerStrip.addView(redPlayer, LinearLayout.LayoutParams(0, -2, 1f))
+        playerStrip.addView(blackPlayer, LinearLayout.LayoutParams(0, -2, 1f))
         status = label("红方先行", 17f, Color.BLACK, true)
-        statusCard.addView(modeInfo); statusCard.addView(status)
+        statusCard.addView(modeInfo)
+        statusCard.addView(playerStrip, LinearLayout.LayoutParams(-1, -2))
+        statusCard.addView(status)
         root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         boardFrame = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5)) }
@@ -483,6 +500,7 @@ class MainActivity : Activity() {
         title.setTextColor(t.text); subtitle.setTextColor(t.muted); headerMark.setTextColor(t.accent)
         statusCard.background = rounded(t.panel, 16)
         modeInfo.setTextColor(t.accent); status.setTextColor(t.text)
+        refreshPlayerStrip()
         boardFrame.background = rounded(t.panel, 18)
         modeRow.background = rounded(t.panel, 13)
         difficultyRow.background = rounded(t.panel, 11)
@@ -559,6 +577,7 @@ class MainActivity : Activity() {
                 "局域网联机  ·  你执${if (board.localSide == 1) "红方" else "黑方"}"
             else -> "同设备双人  ·  双方轮流操作"
         }
+        refreshPlayerStrip()
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
         undoButton.isEnabled = !awaitingUndoReply && !aiThinking
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
@@ -572,7 +591,31 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshPlayerStrip() {
+        val t = themes[selectedTheme]
+        val redLabel: String
+        val blackLabel: String
+        when (mode) {
+            "人机" -> { redLabel = "红方  ·  你"; blackLabel = "黑方  ·  电脑" }
+            "局域网" -> {
+                redLabel = if (lanRoleChosen && board.localSide == 1) "红方  ·  你" else "红方  ·  对手"
+                blackLabel = if (lanRoleChosen && board.localSide == -1) "黑方  ·  你" else "黑方  ·  对手"
+            }
+            else -> { redLabel = "红方  ·  玩家一"; blackLabel = "黑方  ·  玩家二" }
+        }
+        redPlayer.text = redLabel
+        blackPlayer.text = blackLabel
+        val redActive = game.redTurn && !game.finished
+        redPlayer.setTextColor(if (redActive) t.panel else t.muted)
+        blackPlayer.setTextColor(if (!redActive && !game.finished) t.panel else t.muted)
+        redPlayer.background = rounded(if (redActive) t.accent else t.bg, 9)
+        blackPlayer.background = rounded(if (!redActive && !game.finished) t.accent else t.bg, 9)
+        redPlayer.alpha = if (redActive || game.finished) 1f else .78f
+        blackPlayer.alpha = if (!redActive || game.finished) 1f else .78f
+    }
+
     private fun updateStatus() {
+        refreshPlayerStrip()
         status.text = game.message
         status.animate().cancel(); status.alpha = .7f
         status.animate().alpha(1f).setDuration(160).start()
