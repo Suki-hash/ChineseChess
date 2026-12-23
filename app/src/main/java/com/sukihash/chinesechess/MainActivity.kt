@@ -598,8 +598,13 @@ class MainActivity : Activity() {
         when (mode) {
             "人机" -> { redLabel = "红方  ·  你"; blackLabel = "黑方  ·  电脑" }
             "局域网" -> {
-                redLabel = if (lanRoleChosen && board.localSide == 1) "红方  ·  你" else "红方  ·  对手"
-                blackLabel = if (lanRoleChosen && board.localSide == -1) "黑方  ·  你" else "黑方  ·  对手"
+                if (!lanRoleChosen) {
+                    redLabel = "红方"
+                    blackLabel = "黑方"
+                } else {
+                    redLabel = if (board.localSide == 1) "红方  ·  你" else "红方  ·  对手"
+                    blackLabel = if (board.localSide == -1) "黑方  ·  你" else "黑方  ·  对手"
+                }
             }
             else -> { redLabel = "红方  ·  玩家一"; blackLabel = "黑方  ·  玩家二" }
         }
