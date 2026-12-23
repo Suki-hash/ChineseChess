@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +45,8 @@ class MainActivity : Activity() {
     private lateinit var statusCard: LinearLayout
     private lateinit var boardFrame: LinearLayout
     private lateinit var root: LinearLayout
+    private lateinit var controlsStack: LinearLayout
+    private lateinit var controlsScroll: ScrollView
     private lateinit var bottomLabel: TextView
     private lateinit var undoButton: Button
     private var awaitingUndoReply = false
@@ -182,6 +185,15 @@ class MainActivity : Activity() {
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
         root.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9); bottomMargin = dp(9) })
 
+        controlsStack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controlsScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding = false
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        controlsScroll.addView(controlsStack)
+
         modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -189,7 +201,7 @@ class MainActivity : Activity() {
         listOf("人机", "局域网", "同机双人").forEach { name ->
             modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(40), 1f))
         }
-        root.addView(modeRow)
+        controlsStack.addView(modeRow)
 
         difficultyRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
@@ -198,7 +210,7 @@ class MainActivity : Activity() {
         listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
             difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
         }
-        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        controlsStack.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
         themeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -208,7 +220,7 @@ class MainActivity : Activity() {
         themes.forEachIndexed { index, theme ->
             themeRow.addView(themeButton(index, theme), LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2) })
         }
-        root.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        controlsStack.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         lanPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lanHeader = LinearLayout(this).apply {
@@ -252,7 +264,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
         lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         lanPanel.addView(lanContent)
-        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        controlsStack.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, .48f).apply {
+            topMargin = dp(2)
+        })
         setLanCollapsed(true)
 
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
