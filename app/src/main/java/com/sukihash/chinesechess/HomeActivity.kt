@@ -33,7 +33,7 @@ class HomeActivity : Activity() {
     private val gold = Color.rgb(184, 133, 64)
     private val border = Color.rgb(224, 219, 204)
 
-    private var selectedDifficulty = 2
+    private var selectedDifficulty = 3
     private lateinit var content: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
