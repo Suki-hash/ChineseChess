@@ -205,9 +205,10 @@ class HomeActivity : Activity() {
 
     private fun showSettings() {
         AlertDialog.Builder(this)
-            .setTitle("界面主题")
-            .setItems(arrayOf("奶油暖白", "青绿", "晴空", "薰衣草", "暖橙", "夜色")) { _, which ->
-                Toast.makeText(this, "主题切换可在对局界面中使用", Toast.LENGTH_SHORT).show()
+            .setTitle("游戏设置")
+            .setMessage("棋盘主题和外观选项目前保留在对局界面的主题栏中。")
+            .setPositiveButton("打开对局设置") { _, _ ->
+                launchMatch("人机", selectedDifficulty)
             }
             .setNegativeButton("关闭", null)
             .show()
