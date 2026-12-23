@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
@@ -42,8 +43,12 @@ class MainActivity : Activity() {
     private lateinit var subtitle: TextView
     private lateinit var headerMark: TextView
     private lateinit var statusCard: LinearLayout
+    private lateinit var redPlayer: TextView
+    private lateinit var blackPlayer: TextView
     private lateinit var boardFrame: LinearLayout
     private lateinit var root: LinearLayout
+    private lateinit var controlsStack: LinearLayout
+    private lateinit var controlsScroll: ScrollView
     private lateinit var bottomLabel: TextView
     private lateinit var undoButton: Button
     private var awaitingUndoReply = false
@@ -113,6 +118,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mode = intent.getStringExtra("launch_mode")?.takeIf {
+            it == "人机" || it == "同机双人" || it == "局域网"
+        } ?: "人机"
+        aiDifficulty = intent.getIntExtra("ai_difficulty", 2).coerceIn(1, 6)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(8))
@@ -132,8 +141,23 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         modeInfo = label("人机对弈 · 你执红方", 11f, Color.GRAY, true)
+        val playerStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, dp(5))
+        }
+        redPlayer = label("红方  ·  你", 12f, Color.BLACK, true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        blackPlayer = label("黑方  ·  电脑", 12f, Color.GRAY, false).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        playerStrip.addView(redPlayer, LinearLayout.LayoutParams(0, -2, 1f))
+        playerStrip.addView(blackPlayer, LinearLayout.LayoutParams(0, -2, 1f))
         status = label("红方先行", 17f, Color.BLACK, true)
-        statusCard.addView(modeInfo); statusCard.addView(status)
+        statusCard.addView(modeInfo)
+        statusCard.addView(playerStrip, LinearLayout.LayoutParams(-1, -2))
+        statusCard.addView(status)
         root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         boardFrame = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5)) }
@@ -178,6 +202,15 @@ class MainActivity : Activity() {
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
         root.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9); bottomMargin = dp(9) })
 
+        controlsStack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        controlsScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding = false
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        controlsScroll.addView(controlsStack)
+
         modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -185,7 +218,7 @@ class MainActivity : Activity() {
         listOf("人机", "局域网", "同机双人").forEach { name ->
             modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(40), 1f))
         }
-        root.addView(modeRow)
+        controlsStack.addView(modeRow)
 
         difficultyRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
@@ -194,7 +227,7 @@ class MainActivity : Activity() {
         listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
             difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
         }
-        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        controlsStack.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
         themeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -204,7 +237,7 @@ class MainActivity : Activity() {
         themes.forEachIndexed { index, theme ->
             themeRow.addView(themeButton(index, theme), LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2) })
         }
-        root.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        controlsStack.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         lanPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lanHeader = LinearLayout(this).apply {
@@ -248,7 +281,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
         lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         lanPanel.addView(lanContent)
-        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        controlsStack.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, .48f).apply {
+            topMargin = dp(2)
+        })
         setLanCollapsed(true)
 
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
@@ -297,9 +333,13 @@ class MainActivity : Activity() {
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         setContentView(root)
+        board.localSide = if (mode == "同机双人") 0 else 1
+        board.isEnabled = mode != "局域网"
+        setLanCollapsed(mode != "局域网")
         applyResponsiveLayout()
         applyTheme()
         updateModeUi()
+        updateStatus()
         startPondering()
     }
 
@@ -460,6 +500,7 @@ class MainActivity : Activity() {
         title.setTextColor(t.text); subtitle.setTextColor(t.muted); headerMark.setTextColor(t.accent)
         statusCard.background = rounded(t.panel, 16)
         modeInfo.setTextColor(t.accent); status.setTextColor(t.text)
+        refreshPlayerStrip()
         boardFrame.background = rounded(t.panel, 18)
         modeRow.background = rounded(t.panel, 13)
         difficultyRow.background = rounded(t.panel, 11)
@@ -536,6 +577,7 @@ class MainActivity : Activity() {
                 "局域网联机  ·  你执${if (board.localSide == 1) "红方" else "黑方"}"
             else -> "同设备双人  ·  双方轮流操作"
         }
+        refreshPlayerStrip()
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
         undoButton.isEnabled = !awaitingUndoReply && !aiThinking
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
@@ -549,7 +591,36 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshPlayerStrip() {
+        val t = themes[selectedTheme]
+        val redLabel: String
+        val blackLabel: String
+        when (mode) {
+            "人机" -> { redLabel = "红方  ·  你"; blackLabel = "黑方  ·  电脑" }
+            "局域网" -> {
+                if (!lanRoleChosen) {
+                    redLabel = "红方"
+                    blackLabel = "黑方"
+                } else {
+                    redLabel = if (board.localSide == 1) "红方  ·  你" else "红方  ·  对手"
+                    blackLabel = if (board.localSide == -1) "黑方  ·  你" else "黑方  ·  对手"
+                }
+            }
+            else -> { redLabel = "红方  ·  玩家一"; blackLabel = "黑方  ·  玩家二" }
+        }
+        redPlayer.text = redLabel
+        blackPlayer.text = blackLabel
+        val redActive = game.redTurn && !game.finished
+        redPlayer.setTextColor(if (redActive) t.panel else t.muted)
+        blackPlayer.setTextColor(if (!redActive && !game.finished) t.panel else t.muted)
+        redPlayer.background = rounded(if (redActive) t.accent else t.bg, 9)
+        blackPlayer.background = rounded(if (!redActive && !game.finished) t.accent else t.bg, 9)
+        redPlayer.alpha = if (redActive || game.finished) 1f else .78f
+        blackPlayer.alpha = if (!redActive || game.finished) 1f else .78f
+    }
+
     private fun updateStatus() {
+        refreshPlayerStrip()
         status.text = game.message
         status.animate().cancel(); status.alpha = .7f
         status.animate().alpha(1f).setDuration(160).start()
