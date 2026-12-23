@@ -23,15 +23,15 @@ import android.graphics.drawable.GradientDrawable
  * implementations are reused without changing their game rules.
  */
 class HomeActivity : Activity() {
-    private val bg = Color.rgb(246, 242, 231)
-    private val surface = Color.rgb(255, 252, 243)
-    private val surfaceAlt = Color.rgb(232, 237, 223)
-    private val ink = Color.rgb(41, 56, 46)
-    private val muted = Color.rgb(107, 125, 110)
-    private val jade = Color.rgb(51, 110, 87)
-    private val jadeDark = Color.rgb(33, 82, 64)
-    private val gold = Color.rgb(184, 133, 64)
-    private val border = Color.rgb(224, 219, 204)
+    private val bg = ChessUiTokens.background
+    private val surface = ChessUiTokens.surface
+    private val surfaceAlt = ChessUiTokens.surfaceAlt
+    private val ink = ChessUiTokens.text
+    private val muted = ChessUiTokens.muted
+    private val jade = ChessUiTokens.primary
+    private val jadeDark = ChessUiTokens.primaryDark
+    private val gold = ChessUiTokens.gold
+    private val border = ChessUiTokens.border
 
     private var selectedDifficulty = 3
     private lateinit var content: LinearLayout
