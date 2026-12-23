@@ -113,10 +113,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mode = intent.getStringExtra("launch_mode")?.takeIf {
-            it == "人机" || it == "同机双人" || it == "局域网"
-        } ?: "人机"
-        aiDifficulty = intent.getIntExtra("ai_difficulty", 2).coerceIn(1, 6)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(8))
@@ -301,13 +297,9 @@ class MainActivity : Activity() {
         root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         setContentView(root)
-        board.localSide = if (mode == "同机双人") 0 else 1
-        board.isEnabled = mode != "局域网"
-        setLanCollapsed(mode != "局域网")
         applyResponsiveLayout()
         applyTheme()
         updateModeUi()
-        updateStatus()
         startPondering()
     }
 
