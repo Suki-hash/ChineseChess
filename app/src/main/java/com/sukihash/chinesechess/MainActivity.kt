@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var homePage: ScrollView
     private lateinit var homeContent: LinearLayout
     private lateinit var gamePage: LinearLayout
+    private lateinit var settingsPage: LinearLayout
     private lateinit var gameBody: LinearLayout
     private lateinit var gameSidePanel: LinearLayout
     private lateinit var boardFrame: LinearLayout
@@ -166,6 +167,8 @@ class MainActivity : Activity() {
             addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
+            settingsPage = buildSettingsPage()
+            addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
             bottomNavigation = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -178,9 +181,7 @@ class MainActivity : Activity() {
                 }
                 elevation = if (floating) dp(9).toFloat() else 0f
                 addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
-                addView(navItem("设置", "⚙", false) {
-                    startActivity(android.content.Intent(this@MainActivity, SettingsActivity::class.java))
-                }, LinearLayout.LayoutParams(0, dp(54), 1f))
+                addView(navItem("设置", "⚙", false) { showSettingsPage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
             val floatingNav = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("floating_bottom_bar", true)
             val navParams = FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM).apply {
@@ -610,6 +611,164 @@ class MainActivity : Activity() {
         gamePage.visibility = View.GONE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         applyTheme()
+    }
+
+    private fun showSettingsPage() {
+        homePage.visibility = View.GONE
+        gamePage.visibility = View.GONE
+        settingsPage.visibility = View.VISIBLE
+        bottomNavigation.visibility = View.VISIBLE
+    }
+
+    private fun buildSettingsPage(): LinearLayout {
+        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(8))
+            addView(TextView(this@MainActivity).apply {
+                text = "设置"
+                textSize = 25f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(themes[selectedTheme].text)
+            })
+        }
+        page.addView(header)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(24))
+        }
+        fun section(title: String) {
+            content.addView(TextView(this).apply {
+                text = title
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(themes[selectedTheme].text)
+                setPadding(dp(4), dp(14), dp(4), dp(8))
+            })
+        }
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(5), dp(12), dp(8))
+            background = rounded(themes[selectedTheme].panel, 18)
+            val p = LinearLayout.LayoutParams(-1, -2)
+            p.bottomMargin = dp(12)
+            layoutParams = p
+        }
+        fun option(parent: LinearLayout, title: String, detail: String, action: () -> Unit) {
+            parent.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(11), dp(8), dp(11))
+                isClickable = true
+                isFocusable = true
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 14f
+                    setTextColor(themes[selectedTheme].text)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = detail
+                    textSize = 11f
+                    setTextColor(themes[selectedTheme].muted)
+                    setPadding(0, dp(3), 0, 0)
+                })
+                setOnClickListener { action() }
+            })
+        }
+
+        section("主题与外观")
+        val themeCard = card()
+        themes.forEachIndexed { index, theme ->
+            option(themeCard, theme.name, if (selectedTheme == index) "✓ 当前使用" else "应用配色") {
+                prefs.edit().putInt("selected_theme", index).apply()
+                selectedTheme = index
+                applyTheme()
+                settingsPage.removeAllViews()
+                settingsPage.addView(buildSettingsPage(), FrameLayout.LayoutParams(-1, -1))
+            }
+        }
+        content.addView(themeCard)
+
+        section("棋盘材质")
+        val materialCard = card()
+        listOf("云杉木", "浅橡木", "胡桃木").forEach { material ->
+            option(materialCard, material, if ((prefs.getString("board_material", "云杉木") ?: "云杉木") == material) "✓ 当前使用" else "木纹与底色") {
+                prefs.edit().putString("board_material", material).apply()
+                AlertDialog.Builder(this).setTitle("棋盘材质").setMessage("材质选项已保存，材质渲染将在下一步接入。").setPositiveButton("确定", null).show()
+            }
+        }
+        content.addView(materialCard)
+
+        section("背景壁纸")
+        val wallpaperCard = card()
+        option(wallpaperCard, "从相册选择图片", "图片会铺在整个应用背景下方") {
+            val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, 4102)
+        }
+        option(wallpaperCard, "恢复默认背景", "移除自定义图片") {
+            prefs.edit().remove("wallpaper_uri").apply()
+            applyWallpaper()
+        }
+        wallpaperCard.addView(TextView(this).apply {
+            text = "壁纸显示强度"
+            textSize = 12f
+            setTextColor(themes[selectedTheme].muted)
+            setPadding(dp(8), dp(8), dp(8), 0)
+        })
+        wallpaperCard.addView(android.widget.SeekBar(this).apply {
+            max = 85
+            progress = (prefs.getInt("wallpaper_opacity", 100) - 15).coerceIn(0, 85)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        prefs.edit().putInt("wallpaper_opacity", progress + 15).apply()
+                        applyWallpaper()
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {}
+            })
+        })
+        content.addView(wallpaperCard)
+
+        section("导航栏")
+        val navCard = card()
+        navCard.addView(CheckBox(this).apply {
+            text = "使用悬浮式底栏"
+            textSize = 14f
+            setTextColor(themes[selectedTheme].text)
+            isChecked = prefs.getBoolean("floating_bottom_bar", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("floating_bottom_bar", checked).apply()
+                recreate()
+            }
+        })
+        content.addView(navCard)
+        scroll.addView(content)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return page
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4102 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("wallpaper_uri", uri.toString()).apply()
+            applyWallpaper()
+        } catch (e: Exception) {
+            AlertDialog.Builder(this).setTitle("无法使用这张图片").setMessage("系统未能授予持续读取权限，请重新选择。").setPositiveButton("确定", null).show()
+        }
     }
 
     private fun showGamePage() {
