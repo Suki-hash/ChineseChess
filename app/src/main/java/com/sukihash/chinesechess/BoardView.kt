@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import kotlin.math.min
+import kotlin.math.max
 
 class BoardView(context: Context, private val game: XiangqiGame, private val onMove: (Move) -> Unit) : View(context) {
     var localSide: Int = 1
@@ -79,7 +80,14 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var hintColor = Color.rgb(53,151,111)
     private var accentColor = Color.rgb(190,125,65)
     private var boardImage: Bitmap? = null
+    private var gridVisible: Boolean = true
     private val boardImagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    fun setGridVisible(visible: Boolean) {
+        if (gridVisible == visible) return
+        gridVisible = visible
+        invalidate()
+    }
 
     fun setBoardImage(uri: Uri?) {
         if (uri == null) {
@@ -93,7 +101,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 ?: throw IllegalArgumentException("无法读取图片")
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("图片尺寸无效")
-            val sample = min(bounds.outWidth, bounds.outHeight)
+            val sample = max(bounds.outWidth, bounds.outHeight)
             var sampleSize = 1
             while (sample / sampleSize > 2048) sampleSize *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -221,31 +229,34 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawRoundRect(inset, cell * .1f, cell * .1f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(65, 255, 248, 222); style = Paint.Style.STROKE; strokeWidth = cell * .018f
         })
-        for (r in 0..9) canvas.drawLine(left, top + r * cell, left + 8 * cell, top + r * cell, gridPaint)
-        for (c in 0..8) {
-            canvas.drawLine(left + c * cell, top, left + c * cell, top + 4 * cell, gridPaint)
-            canvas.drawLine(left + c * cell, top + 5 * cell, left + c * cell, top + 9 * cell, gridPaint)
+        if (gridVisible) {
+            for (r in 0..9) canvas.drawLine(left, top + r * cell, left + 8 * cell, top + r * cell, gridPaint)
+            for (c in 0..8) {
+                canvas.drawLine(left + c * cell, top, left + c * cell, top + 4 * cell, gridPaint)
+                canvas.drawLine(left + c * cell, top + 5 * cell, left + c * cell, top + 9 * cell, gridPaint)
+            }
+            canvas.drawLine(left, top + 4 * cell, left, top + 5 * cell, gridPaint)
+            canvas.drawLine(left + 8 * cell, top + 4 * cell, left + 8 * cell, top + 5 * cell, gridPaint)
+            canvas.drawLine(left + 3 * cell, top, left + 5 * cell, top + 2 * cell, gridPaint)
+            canvas.drawLine(left + 5 * cell, top, left + 3 * cell, top + 2 * cell, gridPaint)
+            canvas.drawLine(left + 3 * cell, top + 7 * cell, left + 5 * cell, top + 9 * cell, gridPaint)
+            canvas.drawLine(left + 5 * cell, top + 7 * cell, left + 3 * cell, top + 9 * cell, gridPaint)
+    
+    
+            // Traditional position markers for cannons and soldiers.
+            val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; strokeWidth = cell * .018f }
+            val markerPoints = listOf(1 to 2, 7 to 2, 1 to 7, 7 to 7, 0 to 3, 2 to 3, 4 to 3, 6 to 3, 8 to 3, 0 to 6, 2 to 6, 4 to 6, 6 to 6, 8 to 6)
+            markerPoints.forEach { (c, r) ->
+                val x = left + c * cell; val y = top + r * cell; val d = cell * .07f; val gap = cell * .12f
+                if (c > 0) { canvas.drawLine(x-gap, y-d, x-gap, y+d, markerPaint); canvas.drawLine(x-gap, y-d, x-gap-d, y-d, markerPaint); canvas.drawLine(x-gap, y+d, x-gap-d, y+d, markerPaint) }
+                if (c < 8) { canvas.drawLine(x+gap, y-d, x+gap, y+d, markerPaint); canvas.drawLine(x+gap, y-d, x+gap+d, y-d, markerPaint); canvas.drawLine(x+gap, y+d, x+gap+d, y+d, markerPaint) }
+            }
+    
+            textPaint.textSize = cell * .32f
+            canvas.drawText("楚 河", left + cell * 2f, top + cell * 4.72f, textPaint)
+            canvas.drawText("汉 界", left + cell * 6f, top + cell * 4.72f, textPaint)
         }
-        canvas.drawLine(left, top + 4 * cell, left, top + 5 * cell, gridPaint)
-        canvas.drawLine(left + 8 * cell, top + 4 * cell, left + 8 * cell, top + 5 * cell, gridPaint)
-        canvas.drawLine(left + 3 * cell, top, left + 5 * cell, top + 2 * cell, gridPaint)
-        canvas.drawLine(left + 5 * cell, top, left + 3 * cell, top + 2 * cell, gridPaint)
-        canvas.drawLine(left + 3 * cell, top + 7 * cell, left + 5 * cell, top + 9 * cell, gridPaint)
-        canvas.drawLine(left + 5 * cell, top + 7 * cell, left + 3 * cell, top + 9 * cell, gridPaint)
 
-
-        // Traditional position markers for cannons and soldiers.
-        val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; strokeWidth = cell * .018f }
-        val markerPoints = listOf(1 to 2, 7 to 2, 1 to 7, 7 to 7, 0 to 3, 2 to 3, 4 to 3, 6 to 3, 8 to 3, 0 to 6, 2 to 6, 4 to 6, 6 to 6, 8 to 6)
-        markerPoints.forEach { (c, r) ->
-            val x = left + c * cell; val y = top + r * cell; val d = cell * .07f; val gap = cell * .12f
-            if (c > 0) { canvas.drawLine(x-gap, y-d, x-gap, y+d, markerPaint); canvas.drawLine(x-gap, y-d, x-gap-d, y-d, markerPaint); canvas.drawLine(x-gap, y+d, x-gap-d, y+d, markerPaint) }
-            if (c < 8) { canvas.drawLine(x+gap, y-d, x+gap, y+d, markerPaint); canvas.drawLine(x+gap, y-d, x+gap+d, y-d, markerPaint); canvas.drawLine(x+gap, y+d, x+gap+d, y+d, markerPaint) }
-        }
-
-        textPaint.textSize = cell * .32f
-        canvas.drawText("楚 河", left + cell * 2f, top + cell * 4.72f, textPaint)
-        canvas.drawText("汉 界", left + cell * 6f, top + cell * 4.72f, textPaint)
 
         game.lastMove?.let { m ->
             lastPaint.strokeWidth = cell * .035f
