@@ -8,6 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.widget.CheckBox
+import kotlin.random.Random
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -42,6 +46,9 @@ class MainActivity : Activity() {
     private lateinit var homeTitle: TextView
     private lateinit var subtitle: TextView
     private lateinit var headerMark: TextView
+    private lateinit var christmasBanner: LinearLayout
+    private lateinit var snowToggle: CheckBox
+    private lateinit var snowOverlay: ChristmasSnowView
     private lateinit var modeRow: LinearLayout
     private lateinit var difficultyRow: LinearLayout
     private lateinit var themeRow: LinearLayout
@@ -63,6 +70,7 @@ class MainActivity : Activity() {
     private var lanRoleChosen = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
+    private var snowEnabled = false
     private var mode = "人机"
     private val main = Handler(Looper.getMainLooper())
     private val themes = listOf(
@@ -127,12 +135,19 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        snowEnabled = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("christmas_snow", false)
         buildHomePage()
         buildGamePage()
         root = FrameLayout(this).apply {
             setBackgroundColor(themes[selectedTheme].bg)
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
+            snowOverlay = ChristmasSnowView(this@MainActivity).apply {
+                visibility = if (snowEnabled) View.VISIBLE else View.GONE
+                isClickable = false
+                isFocusable = false
+            }
+            addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
         }
         setContentView(root)
         showHomePage()
@@ -169,6 +184,40 @@ class MainActivity : Activity() {
         headerMark = label("♟", 34f, Color.BLACK, true)
         header.addView(headerMark)
         homeContent.addView(header)
+
+        christmasBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(37, 91, 66), Color.rgb(22, 61, 48))
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        christmasBanner.addView(label("🎄  MERRY CHRISTMAS  ✦  2026", 13f, Color.rgb(255, 226, 170), true))
+        christmasBanner.addView(label("愿每一局都有好棋，也有好心情", 11f, Color.rgb(238, 244, 225), false).apply {
+            setPadding(0, dp(5), 0, 0)
+        })
+        homeContent.addView(christmasBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+
+        snowToggle = CheckBox(this).apply {
+            text = "开启飘雪效果"
+            textSize = 13f
+            setTextColor(Color.rgb(247, 241, 222))
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(190, 70, 60))
+            isChecked = snowEnabled
+            setOnCheckedChangeListener { _, checked ->
+                snowEnabled = checked
+                getSharedPreferences("appearance", MODE_PRIVATE).edit()
+                    .putBoolean("christmas_snow", checked).apply()
+                snowOverlay.visibility = if (checked && selectedTheme == 6) View.VISIBLE else View.GONE
+                if (checked && selectedTheme == 6) snowOverlay.startSnow() else snowOverlay.stopSnow()
+            }
+        }
+        homeContent.addView(snowToggle, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4)
+            leftMargin = dp(4)
+        })
 
         homeContent.addView(sectionLabel("对局模式"), LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(28)
@@ -650,6 +699,12 @@ class MainActivity : Activity() {
         homeContent.setBackgroundColor(t.bg)
         gamePage.setBackgroundColor(t.bg)
         homeTitle.setTextColor(t.text)
+        christmasBanner.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
+        snowToggle.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
+        snowToggle.setTextColor(t.text)
+        snowOverlay.visibility = if (selectedTheme == 6 && snowEnabled) View.VISIBLE else View.GONE
+        if (selectedTheme == 6 && snowEnabled) snowOverlay.startSnow() else snowOverlay.stopSnow()
+        snowToggle.isChecked = snowEnabled
         subtitle.text = if (selectedTheme == 6) "MERRY CHRISTMAS  ·  CHINESE CHESS" else "CHINESE CHESS  ·  STRATEGY"
         subtitle.setTextColor(t.muted)
         headerMark.text = if (selectedTheme == 6) "✦" else "♟"
@@ -782,6 +837,49 @@ class MainActivity : Activity() {
             showHomePage()
         } else {
             super.onBackPressed()
+        }
+    }
+
+    private class ChristmasSnowView(context: android.content.Context) : View(context) {
+        private data class Flake(var x: Float, var y: Float, val radius: Float, val speed: Float, val drift: Float)
+        private val flakes = MutableList(42) {
+            Flake(Random.nextFloat(), Random.nextFloat(), 1.2f + Random.nextFloat() * 2.4f,
+                0.0018f + Random.nextFloat() * 0.0032f, (Random.nextFloat() - .5f) * .0012f)
+        }
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 250, 235)
+            alpha = 190
+            style = Paint.Style.FILL
+        }
+        private var running = false
+
+        fun startSnow() {
+            if (running) return
+            running = true
+            postInvalidateOnAnimation()
+        }
+
+        fun stopSnow() {
+            running = false
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!running || width == 0 || height == 0) return
+            flakes.forEach { flake ->
+                canvas.drawCircle(flake.x * width, flake.y * height,
+                    flake.radius * resources.displayMetrics.density, paint)
+                flake.y += flake.speed
+                flake.x += flake.drift
+                if (flake.y > 1.03f) {
+                    flake.y = -.03f
+                    flake.x = Random.nextFloat()
+                }
+                if (flake.x < -.03f) flake.x = 1.03f
+                if (flake.x > 1.03f) flake.x = -.03f
+            }
+            postInvalidateDelayed(32)
         }
     }
 
