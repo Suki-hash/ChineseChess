@@ -407,7 +407,7 @@ class MainActivity : Activity() {
         roomList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lanContent.addView(roomList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         ip = EditText(this).apply {
-            hint = "房主 IP:动态端口（也可搜索局域网房间）"
+            hint = "输入 6 位房间码，或房主 IP:端口"
             setSingleLine(true)
             textSize = 14f
             setPadding(dp(12), 0, dp(12), 0)
@@ -1102,7 +1102,7 @@ class MainActivity : Activity() {
             if (existing == "${room.ip}:${room.port}") return
         }
         val t = themes[selectedTheme]
-        val item = actionButton("${room.name}   ${room.ip}:${room.port}   ·   点击加入", false) {
+        val item = actionButton("${room.name}   ${if (room.code.isNotBlank()) "房间码 ${room.code}" else "${room.ip}:${room.port}"}   ·   点击加入", false) {
             mode = "局域网"
             lanRoleChosen = true
             board.localSide = -1
