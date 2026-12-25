@@ -14,6 +14,8 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 
@@ -24,7 +26,9 @@ class LanManager(
     private val onStatus: (String) -> Unit,
     private val onUndoRequest: () -> Unit,
     private val onUndoResponse: (Boolean) -> Unit,
-    private val onRoomFound: (LanRoom) -> Unit
+    private val onRoomFound: (LanRoom) -> Unit,
+    private val snapshotProvider: () -> Pair<List<Move>, Long>,
+    private val onSnapshot: (List<Move>, Long) -> Boolean
 ) {
     private val io = Executors.newCachedThreadPool()
     @Volatile private var server: ServerSocket? = null
@@ -64,12 +68,16 @@ class LanManager(
                 io.execute { advertiseRoom(actualPort, roomCode) }
                 Log.i(logTag, "room listening on dynamically assigned port=$actualPort code=$roomCode")
                 onStatus("等待对手连接 · 房间码 $roomCode · 端口 $actualPort")
-                val peer = ss.accept()
-                Log.i(logTag, "host accepted ${peer.inetAddress.hostAddress}:${peer.port}")
-                advertising = false
-                if (server === ss) server = null
-                ss.close()
-                establish(peer)
+                while (!ss.isClosed && server === ss) {
+                    val peer = ss.accept()
+                    Log.i(logTag, "host accepted ${peer.inetAddress.hostAddress}:${peer.port}")
+                    if (connected) {
+                        Log.w(logTag, "rejecting extra peer while room is occupied")
+                        try { peer.close() } catch (_: Exception) {}
+                        continue
+                    }
+                    establish(peer, isHost = true)
+                }
             } catch (e: Exception) {
                 if (listening?.isClosed != true) onStatus("创建房间失败：${e.message ?: "网络错误"}")
             } finally {
@@ -82,7 +90,7 @@ class LanManager(
 
     private fun advertiseRoom(port: Int, code: String) {
         val payload = "XQ_ROOM|2|$port|$code|中国象棋".toByteArray(StandardCharsets.UTF_8)
-        while (advertising && !connected) {
+        while (advertising) {
             try {
                 DatagramSocket().use { ds ->
                     ds.broadcast = true
@@ -188,7 +196,7 @@ class LanManager(
                 peer.tcpNoDelay = true
                 peer.connect(InetSocketAddress(host, targetPort), 5000)
                 Log.i(logTag, "tcp connected to $host:$targetPort")
-                establish(peer)
+                establish(peer, isHost = false)
             } catch (e: Exception) {
                 onStatus("连接失败：${e.message ?: "请检查 IP、端口和网络"}")
             }
@@ -250,19 +258,35 @@ class LanManager(
 
     fun connect(room: LanRoom) = connect(room.ip, room.port)
 
-    private fun establish(peer: Socket) {
+    private fun establish(peer: Socket, isHost: Boolean) {
         try {
             peer.tcpNoDelay = true
             peer.keepAlive = true
             peer.soTimeout = 5000
             val input = BufferedReader(InputStreamReader(peer.getInputStream(), StandardCharsets.UTF_8))
             val out = PrintWriter(OutputStreamWriter(peer.getOutputStream(), StandardCharsets.UTF_8), true)
-            out.println("HELLO:2")
+            out.println("HELLO:3")
             if (out.checkError()) throw IllegalStateException("发送握手消息失败")
             val hello = input.readLine()
-            if (hello != "HELLO:2") throw IllegalStateException("协议版本不一致，请双方更新到同一版本")
-            sentMoveSequence = 0L
-            receivedMoveSequence = 0L
+            if (hello != "HELLO:3") throw IllegalStateException("协议版本不一致，请双方更新到同一版本")
+
+            val snapshot: Pair<List<Move>, Long>
+            if (isHost) {
+                snapshot = requestSnapshot()
+                val encodedMoves = snapshot.first.joinToString(";") { "${it.fr},${it.fc},${it.tr},${it.tc}" }
+                val line = "SNAPSHOT:${snapshot.second.toString(16)}:$encodedMoves"
+                if (line.length > 32768) throw IllegalStateException("棋局记录过长，无法同步")
+                out.println(line)
+                if (out.checkError()) throw IllegalStateException("发送棋局快照失败")
+            } else {
+                val line = input.readLine() ?: throw IllegalStateException("房主未发送棋局快照")
+                snapshot = decodeSnapshot(line) ?: throw IllegalStateException("棋局快照无效或版本不兼容")
+                if (!onSnapshot(snapshot.first, snapshot.second)) {
+                    throw IllegalStateException("无法恢复房主棋局，请检查棋局记录")
+                }
+            }
+            sentMoveSequence = snapshot.first.size.toLong()
+            receivedMoveSequence = snapshot.first.size.toLong()
             peer.soTimeout = 0
             socket = peer
             writer = out
@@ -276,6 +300,38 @@ class LanManager(
             try { peer.close() } catch (_: Exception) {}
             onStatus("握手失败：${e.message ?: "请确认双方版本一致"}")
         }
+    }
+
+    private fun requestSnapshot(): Pair<List<Move>, Long> {
+        val latch = CountDownLatch(1)
+        var result: Pair<List<Move>, Long>? = null
+        io.execute {
+            try { result = snapshotProvider() } catch (e: Exception) {
+                Log.e(logTag, "snapshot provider failed", e)
+            } finally { latch.countDown() }
+        }
+        if (!latch.await(5, TimeUnit.SECONDS)) throw IllegalStateException("读取当前棋局超时")
+        return result ?: throw IllegalStateException("无法读取当前棋局")
+    }
+
+    private fun decodeSnapshot(line: String): Pair<List<Move>, Long>? {
+        if (!line.startsWith("SNAPSHOT:") || line.length > 32768) return null
+        val payload = line.removePrefix("SNAPSHOT:")
+        val parts = payload.split(":", limit = 2)
+        if (parts.size != 2) return null
+        val hash = parts[0].toLongOrNull(16) ?: return null
+        val moves = if (parts[1].isEmpty()) emptyList() else {
+            val tokens = parts[1].split(";")
+            if (tokens.size > 4096) return null
+            tokens.map { token ->
+                val values = token.split(",").map { it.toIntOrNull() }
+                if (values.size != 4 || values.any { it == null }) return null
+                Move(values[0]!!, values[1]!!, values[2]!!, values[3]!!)
+            }
+        }
+        val verifier = XiangqiGame()
+        if (!verifier.restoreReplayMoves(moves) || verifier.positionHash() != hash) return null
+        return moves to hash
     }
 
     private fun listen(peer: Socket, reader: BufferedReader) {
