@@ -151,6 +151,7 @@ class MainActivity : Activity() {
         snowEnabled = appearancePrefs.getBoolean("christmas_snow", true)
         immersiveMode = appearancePrefs.getBoolean("immersive_mode", false)
         aiEngine = getSharedPreferences("engine", MODE_PRIVATE).getString("selected_engine", "builtin") ?: "builtin"
+        if (aiEngine == "pikafish" && !isPikafishAvailable()) aiEngine = "builtin"
         buildHomePage()
         buildGamePage()
         root = FrameLayout(this).apply {
@@ -1007,6 +1008,10 @@ class MainActivity : Activity() {
     private fun selectAiEngine(engine: String) {
         if (engine == "pikafish" && !isPikafishAvailable()) return
         aiEngine = engine
+        if (engine == "builtin") {
+            pikafishEngine?.shutdown()
+            pikafishEngine = null
+        }
         getSharedPreferences("engine", MODE_PRIVATE).edit().putString("selected_engine", engine).apply()
         stopPondering()
         if (::settingsPage.isInitialized) {
