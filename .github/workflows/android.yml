@@ -55,7 +55,10 @@ jobs:
           mkdir -p ../../../app/src/main/assets/licenses
           install -m 0644 ../Copying.txt ../../../app/src/main/assets/licenses/Pikafish-GPL-3.0.txt
           install -m 0644 ../AUTHORS ../../../app/src/main/assets/licenses/Pikafish-AUTHORS.txt
-          curl -fsSL https://raw.githubusercontent.com/official-pikafish/Networks/master/README.md -o ../../../app/src/main/assets/licenses/Pikafish-NNUE-License.md
+          curl --fail --show-error --location \
+            --retry 8 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+            https://raw.githubusercontent.com/official-pikafish/Networks/master/README.md \
+            -o ../../../app/src/main/assets/licenses/Pikafish-NNUE-License.md
       - name: Build and test debug APK
         run: gradle testDebugUnitTest assembleDebug
       - name: Upload debug APK
