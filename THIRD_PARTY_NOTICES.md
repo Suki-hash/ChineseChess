@@ -14,7 +14,7 @@ Pikafish is a separate UCI process. ChineseChess communicates with it through st
 
 ## Pikafish NNUE network
 
-The NNUE evaluation network is **not bundled in the APK**. It is downloaded on first use and cached in the app's private files directory.
+The NNUE evaluation network is bundled in the APK at `assets/engines/pikafish.nnue`. On first use it is copied to the app's private files directory and SHA-256 verified. No runtime network access is required.
 
 - Upstream asset: https://github.com/official-pikafish/Networks/releases/download/master-net/pikafish.nnue
 - Pinned SHA-256: `071aefc0730e124876a97609a4a75624d62fa5d3155858c9646a1a8272e9e458`
