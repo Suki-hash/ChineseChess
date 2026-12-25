@@ -8,8 +8,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -105,22 +103,12 @@ internal class PikafishEngine(context: Context) {
             return target
         }
         target.delete()
-        onStatus("首次使用 Pikafish：正在下载约 50 MB 的棋力网络…")
+        onStatus("正在准备 APK 内置的 Pikafish 棋力网络…")
 
-        val temporary = File(directory, "pikafish.nnue.download")
-        val connection = (URL(NETWORK_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ChineseChess/1.0")
-        }
+        val temporary = File(directory, "pikafish.nnue.copying")
         try {
-            connection.connect()
-            if (connection.responseCode !in 200..299) {
-                throw IOException("网络下载失败：HTTP ${connection.responseCode}")
-            }
             val digest = MessageDigest.getInstance("SHA-256")
-            connection.inputStream.use { input ->
+            appContext.assets.open("engines/pikafish.nnue").buffered().use { input ->
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -133,14 +121,13 @@ internal class PikafishEngine(context: Context) {
             }
             val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (temporary.length() != NETWORK_SIZE || actualHash != NETWORK_SHA256) {
-                throw IOException("棋力网络校验失败，已拒绝加载")
+                throw IOException("APK 内置棋力网络校验失败，已拒绝加载")
             }
             if (target.exists() && !target.delete()) throw IOException("无法替换旧网络文件")
             if (!temporary.renameTo(target)) throw IOException("无法保存棋力网络")
             networkVerified = true
             return target
         } finally {
-            connection.disconnect()
             temporary.delete()
         }
     }
@@ -270,8 +257,6 @@ internal class PikafishEngine(context: Context) {
 
     private companion object {
         const val ENGINE_FILE = "libpikafish.so"
-        const val NETWORK_URL =
-            "https://github.com/official-pikafish/Networks/releases/download/master-net/pikafish.nnue"
         const val NETWORK_SIZE = 50_308_806L
         const val NETWORK_SHA256 =
             "071aefc0730e124876a97609a4a75624d62fa5d3155858c9646a1a8272e9e458"
