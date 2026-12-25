@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.RectF
+import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -117,7 +118,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         pieceTop = pTop; pieceBottom = pBottom; pieceEdgeColor = edge; hintColor = hint; accentColor = accent
         gridPaint.color = gridColor; borderPaint.color = borderColor; textPaint.color = gridColor
         pieceEdge.color = pieceEdgeColor; hintPaint.color = Color.argb(155, Color.red(hintColor), Color.green(hintColor), Color.blue(hintColor))
-        val selection = if (snowySurface) Color.rgb(116, 177, 202) else accentColor
+        val selection = accentColor
         selectedPaint.color = Color.argb(225, Color.red(selection), Color.green(selection), Color.blue(selection))
         lastPaint.color = Color.argb(190, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
         invalidate()
