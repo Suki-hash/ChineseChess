@@ -181,8 +181,18 @@ class XiangqiGame {
         val side=if(redTurn)1 else -1
         lastMoveGaveCheck = inCheck(side)
         val moves=legalMoves(side)
-        if(moves.isEmpty()) { finished=true; message=if(inCheck(side)) (if(side==1)"红方被将死，黑方胜" else "黑方被将死，红方胜") else "无棋可走，和棋" }
-        else message=(if(redTurn)"红方" else "黑方") + if(inCheck(side)) "被将军" else "走棋"
+        if (moves.isEmpty()) {
+            finished = true
+            val sideName = if (side == 1) "红方" else "黑方"
+            val winnerName = if (side == 1) "黑方" else "红方"
+            message = if (inCheck(side)) {
+                "${sideName}被将死，${winnerName}胜"
+            } else {
+                "${sideName}困毙，${winnerName}胜"
+            }
+        } else {
+            message = (if (redTurn) "红方" else "黑方") + if (inCheck(side)) "被将军" else "走棋"
+        }
         if(captured?.kind?.lowercaseChar()=='k') { finished=true; message=if(captured.side==1)"黑方胜" else "红方胜" }
         return true
     }
@@ -444,7 +454,12 @@ class XiangqiGame {
         context: SearchContext
     ): Int {
         checkSearchTime(context)
-        if (depth <= 0) return evaluate(side)
+        // A position with no legal move is a loss in Chinese chess, whether
+        // the side to move is in check (checkmate) or stalemated (困毙).
+        // Detect terminal positions before the horizon evaluation as well.
+        if (depth <= 0) {
+            return if (legalMoves(side).isEmpty()) -900_000 else evaluate(side)
+        }
 
         val alphaOriginal = alphaStart
         var alpha = alphaStart
@@ -461,11 +476,17 @@ class XiangqiGame {
         }
 
         val allMoves = orderMoves(legalMoves(side))
-        if (allMoves.isEmpty()) return if (inCheck(side)) -900_000 else 0
+        if (allMoves.isEmpty()) return -900_000
         val ttMove = cached?.bestMove
-        val moves = if (ttMove != null) {
+        // Never prune legal evasions: a quiet defensive move may be the only
+        // way to escape a forced mate, and must not be removed by width limits.
+        val moves = if (inCheck(side)) {
+            allMoves
+        } else if (ttMove != null) {
             (listOf(ttMove) + allMoves.filter { it != ttMove }).take(width)
-        } else allMoves.take(width)
+        } else {
+            allMoves.take(width)
+        }
         var best = Int.MIN_VALUE
         var bestMove: Move? = null
         for (move in moves) {
