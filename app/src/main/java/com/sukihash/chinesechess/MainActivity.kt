@@ -126,6 +126,7 @@ class MainActivity : Activity() {
             Log.e("XiangqiLAN", "failed to apply incoming move: $m", e)
             status.text = "处理对方棋步失败：${e.message ?: "未知错误"}"
             board.isEnabled = false
+            lan.failSynchronization("处理对方棋步失败，已停止对局，请重新连接")
         }
     } }, { s -> main.post {
         Log.i("XiangqiLAN", "status: $s")
