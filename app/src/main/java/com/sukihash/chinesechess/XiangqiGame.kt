@@ -292,6 +292,46 @@ class XiangqiGame {
 
     private object SearchTimeout : RuntimeException()
 
+    /** Export the current board in Pikafish's Xiangqi FEN notation. */
+    fun toPikafishFen(): String {
+        val rows = (0..9).map { row ->
+            val encoded = StringBuilder()
+            var empty = 0
+            for (col in 0..8) {
+                val piece = board[row][col]
+                if (piece == null) {
+                    empty++
+                } else {
+                    if (empty > 0) {
+                        encoded.append(empty)
+                        empty = 0
+                    }
+                    val kind = when (piece.kind.lowercaseChar()) {
+                        'h' -> 'n' // Our internal horse is h; Pikafish uses n.
+                        'e' -> 'b' // Our internal elephant is e; Pikafish uses b.
+                        else -> piece.kind.lowercaseChar()
+                    }
+                    encoded.append(if (piece.side == 1) kind.uppercaseChar() else kind)
+                }
+            }
+            if (empty > 0) encoded.append(empty)
+            encoded.toString()
+        }
+        return rows.joinToString("/") + if (redTurn) " w" else " b"
+    }
+
+    /** Convert Pikafish UCI coordinates (a0-i9, red's home rank is 0) to our board indices. */
+    fun parsePikafishMove(value: String): Move? {
+        val token = value.trim()
+        if (token.length < 4 || token == "(none)" || token == "0000") return null
+        val fromCol = token[0] - 'a'
+        val fromRank = token[1] - '0'
+        val toCol = token[2] - 'a'
+        val toRank = token[3] - '0'
+        if (fromCol !in 0..8 || toCol !in 0..8 || fromRank !in 0..9 || toRank !in 0..9) return null
+        return Move(9 - fromRank, fromCol, 9 - toRank, toCol)
+    }
+
     fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null, preferredMove: Move? = null): Move? {
         val level = difficulty.coerceIn(1, 7)
         val moves = legalMoves(-1)
