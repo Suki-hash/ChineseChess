@@ -247,6 +247,22 @@ class XiangqiGame {
         return hash and Long.MAX_VALUE
     }
 
+    /** Current legal move line from the standard starting position, suitable for LAN snapshots. */
+    fun exportReplayMoves(): List<Move> = moveHistory.toList()
+
+    /** Restore a snapshot by replaying its move line so undo history remains available. */
+    fun restoreReplayMoves(moves: List<Move>): Boolean {
+        if (moves.size > 4096) return false
+        reset()
+        for (move in moves) {
+            if (!play(move)) {
+                reset()
+                return false
+            }
+        }
+        return true
+    }
+
     fun undoLast(): Boolean {
         val snapshot = history.removeLastOrNull() ?: return false
         if (moveHistory.isNotEmpty()) moveHistory.removeAt(moveHistory.lastIndex)
