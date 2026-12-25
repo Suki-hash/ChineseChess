@@ -737,8 +737,8 @@ class MainActivity : Activity() {
         val engineCard = card()
         val pikafishAvailable = isPikafishAvailable()
         option(engineCard, "Pikafish 专业引擎", when {
-            aiEngine == "pikafish" -> "✓ 当前使用 · 首次对弈会下载约 50 MB 棋力网络"
-            pikafishAvailable -> "ARM64 原生引擎 · 首次对弈需下载约 50 MB 棋力网络"
+            aiEngine == "pikafish" -> "✓ 当前使用 · 约 50 MB 棋力网络已内置，可离线运行"
+            pikafishAvailable -> "ARM64 原生引擎 · 棋力网络已随 APK 内置"
             else -> if (Build.VERSION.SDK_INT < 29) "Pikafish 需要 Android 10 或更高版本" else "当前安装包未包含 ARM64 引擎，请使用 GitHub Actions 构建版本"
         }) {
             if (pikafishAvailable) selectAiEngine("pikafish")
