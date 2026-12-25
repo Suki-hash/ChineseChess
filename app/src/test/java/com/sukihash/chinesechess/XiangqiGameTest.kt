@@ -84,7 +84,7 @@ class XiangqiGameTest {
         val original = XiangqiGame()
         assertTrue(original.play(Move(6, 0, 5, 0)))
         assertTrue(original.play(Move(3, 0, 4, 0)))
-        assertTrue(original.play(Move(7, 1, 5, 2)))
+        assertTrue(original.play(Move(9, 1, 7, 2)))
 
         val snapshot = original.exportReplayMoves()
         val restored = XiangqiGame()
