@@ -27,6 +27,8 @@ import android.widget.Toast
 import android.util.Log
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private data class ChessTheme(
     val name: String, val bg: Int, val panel: Int, val accent: Int, val muted: Int,
@@ -154,7 +156,29 @@ class MainActivity : Activity() {
         }
         undoButton.isEnabled = true
         board.isEnabled = true
-    } }, { room -> main.post { addRoomItem(room) } }) }
+    } }, { room -> main.post { addRoomItem(room) } }, {
+        val latch = CountDownLatch(1)
+        var snapshot: Pair<List<Move>, Long>? = null
+        main.post {
+            try { snapshot = game.exportReplayMoves() to game.positionHash() }
+            finally { latch.countDown() }
+        }
+        if (!latch.await(5, TimeUnit.SECONDS)) throw IllegalStateException("读取棋局超时")
+        snapshot ?: throw IllegalStateException("无法读取棋局")
+    }, { moves, expectedHash ->
+        val latch = CountDownLatch(1)
+        var restored = false
+        main.post {
+            try {
+                restored = game.restoreReplayMoves(moves) && game.positionHash() == expectedHash
+                if (restored) {
+                    board.invalidate()
+                    updateStatus()
+                }
+            } finally { latch.countDown() }
+        }
+        latch.await(5, TimeUnit.SECONDS) && restored
+    }) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
