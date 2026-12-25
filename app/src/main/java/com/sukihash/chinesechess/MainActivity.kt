@@ -75,6 +75,8 @@ class MainActivity : Activity() {
     private val ponderResults = ConcurrentHashMap<Move, Move>()
     private var lanRoleChosen = false
     private var aiDifficulty = 2
+    private var aiEngine = "builtin"
+    private var pikafishEngine: PikafishEngine? = null
     private var selectedTheme = 0
     private var snowEnabled = false
     private var immersiveMode = false
@@ -147,6 +149,7 @@ class MainActivity : Activity() {
         selectedTheme = appearancePrefs.getInt("selected_theme", 0).coerceIn(0, themes.lastIndex)
         snowEnabled = appearancePrefs.getBoolean("christmas_snow", true)
         immersiveMode = appearancePrefs.getBoolean("immersive_mode", false)
+        aiEngine = getSharedPreferences("engine", MODE_PRIVATE).getString("selected_engine", "builtin") ?: "builtin"
         buildHomePage()
         buildGamePage()
         root = FrameLayout(this).apply {
@@ -517,10 +520,24 @@ class MainActivity : Activity() {
                 val searchLevel = aiDifficulty
                 Thread {
                     val ai = try {
-                        analysisPosition.chooseAiMove(searchLevel, preferredMove = predictedReply)
+                        if (aiEngine == "pikafish") {
+                            val engine = pikafishEngine ?: PikafishEngine(applicationContext).also { pikafishEngine = it }
+                            engine.chooseMove(analysisPosition, searchLevel) { message ->
+                                main.post {
+                                    if (searchEpoch == gameEpoch && aiThinking) status.text = message
+                                }
+                            }
+                        } else {
+                            analysisPosition.chooseAiMove(searchLevel, preferredMove = predictedReply)
+                        }
                     } catch (e: Exception) {
-                        Log.e("XiangqiAI", "AI search failed", e)
-                        null
+                        Log.e("XiangqiAI", "AI search failed; falling back to built-in engine", e)
+                        if (aiEngine == "pikafish") {
+                            main.post {
+                                if (searchEpoch == gameEpoch) Toast.makeText(this@MainActivity, "Pikafish 暂不可用，已改用自研引擎", Toast.LENGTH_LONG).show()
+                            }
+                            analysisPosition.chooseAiMove(searchLevel)
+                        } else null
                     }
                     main.post {
                         if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@post
@@ -712,6 +729,30 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             })
         }
+
+        section("AI 引擎")
+        val engineCard = card()
+        val pikafishAvailable = isPikafishAvailable()
+        option(engineCard, "Pikafish 专业引擎", when {
+            aiEngine == "pikafish" -> "✓ 当前使用 · 首次对弈会下载约 50 MB 棋力网络"
+            pikafishAvailable -> "ARM64 原生引擎 · 首次对弈需下载约 50 MB 棋力网络"
+            else -> "当前安装包未包含 ARM64 引擎，请使用 GitHub Actions 构建版本"
+        }) {
+            if (pikafishAvailable) selectAiEngine("pikafish")
+            else AlertDialog.Builder(this)
+                .setTitle("Pikafish 尚未打包")
+                .setMessage("当前 APK 没有包含 ARM64 原生引擎。请安装仓库 GitHub Actions 构建出的版本。")
+                .setPositiveButton("确定", null).show()
+        }
+        option(engineCard, "ChineseChess 自研引擎", if (aiEngine == "builtin") "✓ 当前使用 · Kotlin 搜索引擎" else "切换回应用内置引擎") {
+            selectAiEngine("builtin")
+        }
+        option(engineCard, "第三方引擎许可", "查看 Pikafish 与 NNUE 网络的来源和使用限制") {
+            AlertDialog.Builder(this).setTitle("Pikafish 开源许可")
+                .setMessage("Pikafish 引擎代码采用 GNU GPL v3。集成分发时须提供对应源码、许可证及修改内容。\n\n官方 NNUE 网络另有独立许可：仅限合法用途，未经许可不得用于商业用途。\n\n源码：https://github.com/official-pikafish/Pikafish\n网络：https://github.com/official-pikafish/Networks")
+                .setPositiveButton("确定", null).show()
+        }
+        content.addView(engineCard)
 
         section("主题与外观")
         val themeCard = card()
@@ -930,7 +971,7 @@ class MainActivity : Activity() {
 
     private fun startPondering() {
         stopPondering()
-        if (mode != "人机" || aiDifficulty < 6 || !game.redTurn || game.finished) return
+        if (mode != "人机" || aiEngine != "builtin" || aiDifficulty < 6 || !game.redTurn || game.finished) return
         val token = ponderEpoch
         val snapshot = game.copyForAnalysis()
         val profile = EnginePerformanceProfile.detect()
@@ -955,6 +996,25 @@ class MainActivity : Activity() {
         }.apply { name = "Xiangqi-Ponder"; isDaemon = true }
         ponderThread = worker
         worker.start()
+    }
+
+    private fun isPikafishAvailable(): Boolean {
+        val executable = File(applicationInfo.nativeLibraryDir, "libpikafish.so")
+        return executable.isFile && executable.canExecute()
+    }
+
+    private fun selectAiEngine(engine: String) {
+        if (engine == "pikafish" && !isPikafishAvailable()) return
+        aiEngine = engine
+        getSharedPreferences("engine", MODE_PRIVATE).edit().putString("selected_engine", engine).apply()
+        stopPondering()
+        if (::settingsPage.isInitialized) {
+            settingsPage.removeAllViews()
+            settingsPage.addView(buildSettingsPage(), FrameLayout.LayoutParams(-1, -1))
+        }
+        if (::homeStatus.isInitialized) {
+            homeStatus.text = if (engine == "pikafish") "已切换到 Pikafish 专业引擎" else "已切换到 ChineseChess 自研引擎"
+        }
     }
 
     private fun setLanCollapsed(collapsed: Boolean) {
@@ -1557,6 +1617,8 @@ class MainActivity : Activity() {
         gameEpoch++
         stopPondering()
         lan.close()
+        pikafishEngine?.shutdown()
+        pikafishEngine = null
         super.onDestroy()
     }
 }
