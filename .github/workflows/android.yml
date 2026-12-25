@@ -21,6 +21,41 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Checkout pinned Pikafish source
+        uses: actions/checkout@v4
+        with:
+          repository: official-pikafish/Pikafish
+          ref: 6a618649dce17c45bc8adf4e30161fbcc406a164
+          path: third_party/Pikafish
+      - name: Install Android NDK for Pikafish
+        run: |
+          NDKV="28.2.13676358"
+          ANDROID_ROOT=/usr/local/lib/android
+          ANDROID_SDK_ROOT=$ANDROID_ROOT/sdk
+          SDKMANAGER=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager
+          echo "y" | $SDKMANAGER "ndk;$NDKV"
+          ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/$NDKV
+          echo "ANDROID_NDK_BIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_ENV
+      - name: Build and package Pikafish ARM64 engine
+        working-directory: third_party/Pikafish/src
+        env:
+          ARCH: arm64-universal
+          COMP: ndk
+          EXE: pikafish-android
+          LDFLAGS: "-static -Wno-unused-command-line-argument"
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_NDK_BIN:$PATH"
+          make -j"$(nproc)" build EXE="$EXE"
+          make strip EXE="$EXE"
+          echo "Verifying pinned NNUE network"
+          echo "071aefc0730e124876a97609a4a75624d62fa5d3155858c9646a1a8272e9e458  pikafish.nnue" | sha256sum --check -
+          test -s "$EXE"
+          install -D -m 0755 "$EXE" ../../../app/src/main/jniLibs/arm64-v8a/libpikafish.so
+          mkdir -p ../../../app/src/main/assets/licenses
+          install -m 0644 ../Copying.txt ../../../app/src/main/assets/licenses/Pikafish-GPL-3.0.txt
+          install -m 0644 ../AUTHORS ../../../app/src/main/assets/licenses/Pikafish-AUTHORS.txt
+          curl -fsSL https://raw.githubusercontent.com/official-pikafish/Networks/master/NNUE-License.md -o ../../../app/src/main/assets/licenses/Pikafish-NNUE-License.md
       - name: Build and test debug APK
         run: gradle testDebugUnitTest assembleDebug
       - name: Upload debug APK
