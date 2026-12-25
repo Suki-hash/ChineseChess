@@ -66,4 +66,17 @@ class XiangqiGameTest {
         assertEquals(null, game.parsePikafishMove("(none)"))
     }
 
+    @Test
+    fun pikafishPositionCommandKeepsHistoryAcrossCopiesAndUndo() {
+        val game = XiangqiGame()
+        assertTrue(game.play(Move(6, 0, 5, 0)))
+        assertEquals("startpos moves a3a4", game.toPikafishPositionCommand())
+
+        assertTrue(game.play(Move(3, 0, 4, 0)))
+        assertEquals("startpos moves a3a4 a6a5", game.copyForAnalysis().toPikafishPositionCommand())
+
+        assertTrue(game.undoLast())
+        assertEquals("startpos moves a3a4", game.toPikafishPositionCommand())
+    }
+
 }
