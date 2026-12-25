@@ -219,7 +219,7 @@ internal class PikafishEngine(context: Context) {
     private fun stopProcess() {
         val old = process
         try {
-            if (isRunning(old)) {
+            if (old != null && isRunning(old)) {
                 writer?.write("quit")
                 writer?.newLine()
                 writer?.flush()
