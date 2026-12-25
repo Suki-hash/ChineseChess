@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.RectF
@@ -74,12 +75,31 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var pieceEdgeColor = Color.rgb(145,100,58)
     private var hintColor = Color.rgb(53,151,111)
     private var accentColor = Color.rgb(190,125,65)
-    fun setPalette(top: Int, bottom: Int, grid: Int, border: Int, pTop: Int, pBottom: Int, edge: Int, hint: Int, accent: Int) {
+    private var snowySurface = false
+    private val snowFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(239, 247, 246)
+        style = Paint.Style.FILL
+    }
+    private val snowEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(155, 255, 255, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val snowSpeckPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(175, 248, 253, 252)
+        style = Paint.Style.FILL
+    }
+    private val snowPaths = Array(4) { Path() }
+
+    fun setPalette(top: Int, bottom: Int, grid: Int, border: Int, pTop: Int, pBottom: Int, edge: Int, hint: Int, accent: Int, snowy: Boolean = false) {
         boardTop = top; boardBottom = bottom; gridColor = grid; borderColor = border
         pieceTop = pTop; pieceBottom = pBottom; pieceEdgeColor = edge; hintColor = hint; accentColor = accent
+        snowySurface = snowy
         gridPaint.color = gridColor; borderPaint.color = borderColor; textPaint.color = gridColor
         pieceEdge.color = pieceEdgeColor; hintPaint.color = Color.argb(155, Color.red(hintColor), Color.green(hintColor), Color.blue(hintColor))
-        selectedPaint.color = Color.argb(230, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        val selection = if (snowySurface) Color.rgb(116, 177, 202) else accentColor
+        selectedPaint.color = Color.argb(225, Color.red(selection), Color.green(selection), Color.blue(selection))
         lastPaint.color = Color.argb(190, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
         invalidate()
     }
@@ -157,6 +177,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, boardPaint)
         boardPaint.shader = null
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, borderPaint)
+        if (snowySurface) drawSnowAccents(canvas, boardRect)
 
         // Subtle wood grain and a double inset frame add depth without obscuring the grid.
         val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -251,6 +272,57 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
                 drawPiece(canvas, p, x, y)
             }
         }
+    }
+
+
+    /**
+     * Thin, irregular snow drifts stay on the wooden outer frame.
+     * The playable intersections remain completely clear.
+     */
+    private fun drawSnowAccents(canvas: Canvas, boardRect: RectF) {
+        val c = cell
+        val l = left
+        val t = top
+        val right = l + 8f * c
+        val bottom = t + 9f * c
+        val specs = arrayOf(
+            floatArrayOf(l + .08f*c, t - .27f*c, l + 1.55f*c, t - .07f*c, 0f),
+            floatArrayOf(right - 1.55f*c, t - .27f*c, right - .08f*c, t - .07f*c, 1f),
+            floatArrayOf(l + .08f*c, bottom + .07f*c, l + 1.42f*c, bottom + .27f*c, 2f),
+            floatArrayOf(right - 1.42f*c, bottom + .07f*c, right - .08f*c, bottom + .27f*c, 3f)
+        )
+        specs.forEach { s ->
+            val path = snowPaths[s[4].toInt()]
+            path.reset()
+            val x1 = s[0]; val y1 = s[1]; val x2 = s[2]; val y2 = s[3]
+            val span = x2 - x1
+            if (s[4] < 2f) {
+                path.moveTo(x1, y1 + c * .05f)
+                path.cubicTo(x1 + span*.22f, y1 - c*.07f, x1 + span*.27f, y1 + c*.11f, x1 + span*.48f, y1 + c*.04f)
+                path.cubicTo(x1 + span*.68f, y1 - c*.04f, x1 + span*.79f, y1 + c*.10f, x2, y2 + c*.02f)
+                path.lineTo(x2, t - c*.055f)
+                path.lineTo(x1, t - c*.055f)
+            } else {
+                path.moveTo(x1, y1 - c * .02f)
+                path.cubicTo(x1 + span*.20f, y1 + c*.07f, x1 + span*.34f, y1 - c*.08f, x1 + span*.52f, y1 - c*.02f)
+                path.cubicTo(x1 + span*.72f, y1 + c*.07f, x1 + span*.86f, y1 - c*.07f, x2, y2)
+                path.lineTo(x2, bottom + c*.055f)
+                path.lineTo(x1, bottom + c*.055f)
+            }
+            path.close()
+            canvas.drawPath(path, snowFillPaint)
+            canvas.drawPath(path, snowEdgePaint)
+        }
+
+        // A few tiny snow grains add natural variation without entering the board.
+        val grains = arrayOf(
+            floatArrayOf(boardRect.left + c*.22f, boardRect.top + c*.22f, c*.025f),
+            floatArrayOf(boardRect.left + c*.63f, boardRect.top + c*.20f, c*.018f),
+            floatArrayOf(boardRect.right - c*.42f, boardRect.top + c*.24f, c*.022f),
+            floatArrayOf(boardRect.left + c*.35f, boardRect.bottom - c*.22f, c*.02f),
+            floatArrayOf(boardRect.right - c*.28f, boardRect.bottom - c*.25f, c*.028f)
+        )
+        grains.forEach { canvas.drawCircle(it[0], it[1], it[2], snowSpeckPaint) }
     }
 
     private fun drawPiece(canvas: Canvas, p: Piece, x: Float, y: Float) {
