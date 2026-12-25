@@ -38,21 +38,27 @@ class LanManager(
     private val writeLock = Any()
     private val logTag = "XiangqiLAN"
 
-    fun host(port: Int = 39876) {
+    /**
+     * Start a room on an OS-assigned ephemeral TCP port.
+     * Passing 0 avoids collisions with other app instances and stale listeners.
+     */
+    fun host() {
         closeConnection()
         localClosing = false
-        Log.i(logTag, "host requested port=$port")
+        Log.i(logTag, "host requested dynamic port")
         io.execute {
             var listening: ServerSocket? = null
             try {
                 val ss = ServerSocket()
                 listening = ss
                 ss.reuseAddress = true
-                ss.bind(InetSocketAddress(port))
+                ss.bind(InetSocketAddress(0))
+                val actualPort = ss.localPort
                 server = ss
                 advertising = true
-                io.execute { advertiseRoom(port) }
-                onStatus("等待对手连接 · 端口 $port")
+                io.execute { advertiseRoom(actualPort) }
+                Log.i(logTag, "room listening on dynamically assigned port=$actualPort")
+                onStatus("等待对手连接 · 房间端口 $actualPort")
                 val peer = ss.accept()
                 Log.i(logTag, "host accepted ${peer.inetAddress.hostAddress}:${peer.port}")
                 advertising = false
