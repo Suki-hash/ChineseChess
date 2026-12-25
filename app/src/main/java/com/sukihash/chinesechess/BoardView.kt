@@ -285,7 +285,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         val right = left + 8f * c
         val bottom = top + 9f * c
         val save = canvas.save()
-        canvas.clipRoundRect(boardRect, c * .15f, c * .15f)
+        canvas.clipRect(boardRect)
 
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(42, 57, 83, 92)
