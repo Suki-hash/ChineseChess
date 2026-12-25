@@ -807,26 +807,32 @@ class MainActivity : Activity() {
                     // do not support persistable URI grants, so relying on the picker URI breaks imports.
                     val temp = java.io.File(filesDir, "board-image.tmp")
                     val target = java.io.File(filesDir, "board-image")
+                    if (temp.exists()) temp.delete()
                     contentResolver.openInputStream(uri)?.use { input ->
                         java.io.FileOutputStream(temp).use { output -> input.copyTo(output) }
-                    } ?: throw IllegalArgumentException("无法读取所选图片")
-                    if (!temp.exists() || temp.length() <= 0L) throw IllegalArgumentException("图片文件为空")
-                    board.setBoardImage(android.net.Uri.fromFile(temp)) // Decode first; keep the old image if invalid.
-                    if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧图片")
+                    } ?: throw IllegalArgumentException("相册没有提供可读取的图片数据")
+                    if (!temp.isFile || temp.length() <= 0L) throw IllegalArgumentException("读取到的图片文件为空")
+                    // Validate and decode the temporary copy before replacing the currently applied board.
+                    board.setBoardImageFile(temp)
+                    if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧棋盘图片")
                     if (!temp.renameTo(target)) {
                         temp.copyTo(target, overwrite = true)
-                        temp.delete()
+                        if (!temp.delete()) Log.w("BoardImage", "Could not remove temporary image")
                     }
-                    board.setBoardImage(android.net.Uri.fromFile(target))
+                    board.setBoardImageFile(target)
                     getSharedPreferences("appearance", MODE_PRIVATE).edit()
                         .remove("board_image_uri")
                         .putString("board_image_path", target.absolutePath)
                         .apply()
+                    Log.i("BoardImage", "Imported board image: ${target.absolutePath}, ${target.length()} bytes")
                 }
                 else -> return
             }
         } catch (e: Exception) {
-            AlertDialog.Builder(this).setTitle("无法使用这张图片").setMessage("图片读取失败，请选择其他图片。").setPositiveButton("确定", null).show()
+            Log.e("BoardImage", "Board image import failed", e)
+            AlertDialog.Builder(this).setTitle("无法导入棋盘图片")
+                .setMessage("原因：${e.message ?: e.javaClass.simpleName}\n\n请尝试 PNG 或 JPG 图片。")
+                .setPositiveButton("确定", null).show()
         }
     }
 
@@ -1131,10 +1137,11 @@ class MainActivity : Activity() {
         val uri = path?.let { android.net.Uri.fromFile(java.io.File(it)) }
             ?: legacyUri?.let { android.net.Uri.parse(it) }
         try {
-            board.setBoardImage(uri)
+            if (path != null) board.setBoardImageFile(java.io.File(path))
+            else board.setBoardImage(uri)
             board.setGridVisible(prefs.getBoolean("board_grid_visible", true))
         } catch (e: Exception) {
-            Log.w("BoardImage", "Unable to restore board image", e)
+            Log.e("BoardImage", "Unable to restore board image", e)
             prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
             java.io.File(filesDir, "board-image").delete()
             board.setBoardImage(null)
