@@ -1051,18 +1051,25 @@ class MainActivity : Activity() {
                 canvas.drawCircle(0f, 0f, radius * 1.45f, glowPaint)
             }
 
+            // Draw six arms directly in local coordinates; avoid per-arm canvas save/rotate calls.
             for (arm in 0 until 6) {
-                canvas.save()
-                canvas.rotate(arm * 60f)
-                canvas.drawLine(0f, 0f, 0f, radius, flakePaint)
+                val radians = Math.toRadians(arm * 60.0)
+                val dx = kotlin.math.sin(radians).toFloat()
+                val dy = -kotlin.math.cos(radians).toFloat()
+                canvas.drawLine(0f, 0f, dx * radius, dy * radius, flakePaint)
                 if (flake.large) {
                     val branchStart = radius * .48f
                     val branchEnd = radius * .76f
                     val branchLength = radius * .24f
-                    canvas.drawLine(0f, branchStart, -branchLength, branchEnd, flakePaint)
-                    canvas.drawLine(0f, branchStart, branchLength, branchEnd, flakePaint)
+                    val sx = dx * branchStart
+                    val sy = dy * branchStart
+                    val ex = dx * branchEnd
+                    val ey = dy * branchEnd
+                    val px = -dy * branchLength
+                    val py = dx * branchLength
+                    canvas.drawLine(sx, sy, ex + px, ey + py, flakePaint)
+                    canvas.drawLine(sx, sy, ex - px, ey - py, flakePaint)
                 }
-                canvas.restore()
             }
             if (flake.large) {
                 flakePaint.style = Paint.Style.FILL
