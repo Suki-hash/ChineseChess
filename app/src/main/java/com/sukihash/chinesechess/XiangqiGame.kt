@@ -61,6 +61,7 @@ class XiangqiGame {
         val finished: Boolean
     )
     private val history = ArrayDeque<PositionSnapshot>()
+    private val moveHistory = ArrayList<Move>()
     val canUndo: Boolean get() = history.isNotEmpty()
 
     init { reset() }
@@ -78,6 +79,7 @@ class XiangqiGame {
         board[7][1] = Piece(1, 'C'); board[7][7] = Piece(1, 'C')
         redTurn = true; selected = null; lastMove = null; lastCaptured = null; lastMoveGaveCheck = false; finished = false; message = "红方先行"
         history.clear()
+        moveHistory.clear()
     }
 
     fun legalMoves(side: Int = if (redTurn) 1 else -1): List<Move> {
@@ -209,6 +211,7 @@ class XiangqiGame {
         if(finished || !legalMoves().contains(m)) return false
         history.addLast(PositionSnapshot(copyPosition(), redTurn, lastMove, lastCaptured, lastMoveGaveCheck, message, finished))
         val captured=board[m.tr][m.tc]
+        moveHistory.add(m)
         board[m.tr][m.tc]=board[m.fr][m.fc]; board[m.fr][m.fc]=null
         lastMove=m; lastCaptured=captured; selected=null; redTurn=!redTurn
         val side=if(redTurn)1 else -1
@@ -231,6 +234,7 @@ class XiangqiGame {
     }
     fun undoLast(): Boolean {
         val snapshot = history.removeLastOrNull() ?: return false
+        if (moveHistory.isNotEmpty()) moveHistory.removeAt(moveHistory.lastIndex)
         for (r in 0..9) for (c in 0..8) board[r][c] = snapshot.board[r][c]
         redTurn = snapshot.redTurn
         lastMove = snapshot.lastMove
@@ -256,6 +260,7 @@ class XiangqiGame {
         copy.lastMoveGaveCheck = lastMoveGaveCheck
         copy.message = message
         copy.finished = finished
+        copy.moveHistory.addAll(moveHistory)
         return copy
     }
 
@@ -320,6 +325,14 @@ class XiangqiGame {
         return rows.joinToString("/") + if (redTurn) " w" else " b"
     }
 
+    /** Export the complete move history so Pikafish can apply repetition rules correctly. */
+    fun toPikafishPositionCommand(): String {
+        if (moveHistory.isEmpty()) return "startpos"
+        val moves = moveHistory.joinToString(" ") { move ->
+            "${'a' + move.fc}${9 - move.fr}${'a' + move.tc}${9 - move.tr}"
+        }
+        return "startpos moves $moves"
+    }
     /** Convert Pikafish UCI coordinates (a0-i9, red's home rank is 0) to our board indices. */
     fun parsePikafishMove(value: String): Move? {
         val token = value.trim()
