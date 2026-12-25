@@ -177,7 +177,6 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, boardPaint)
         boardPaint.shader = null
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, borderPaint)
-        if (snowySurface) drawSnowAccents(canvas, boardRect)
 
         // Subtle wood grain and a double inset frame add depth without obscuring the grid.
         val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -202,6 +201,8 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawLine(left + 5 * cell, top, left + 3 * cell, top + 2 * cell, gridPaint)
         canvas.drawLine(left + 3 * cell, top + 7 * cell, left + 5 * cell, top + 9 * cell, gridPaint)
         canvas.drawLine(left + 5 * cell, top + 7 * cell, left + 3 * cell, top + 9 * cell, gridPaint)
+
+        if (snowySurface) drawSnowDrifts(canvas, boardRect)
 
         // Traditional position markers for cannons and soldiers.
         val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; strokeWidth = cell * .018f }
@@ -276,53 +277,65 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
 
     /**
-     * Thin, irregular snow drifts stay on the wooden outer frame.
-     * The playable intersections remain completely clear.
+     * Irregular snow banks overlap selected wood grain and short grid segments.
+     * Their centers stay between intersections so pieces and move markers remain readable.
      */
-    private fun drawSnowAccents(canvas: Canvas, boardRect: RectF) {
+    private fun drawSnowDrifts(canvas: Canvas, boardRect: RectF) {
         val c = cell
-        val l = left
-        val t = top
-        val right = l + 8f * c
-        val bottom = t + 9f * c
-        val specs = arrayOf(
-            floatArrayOf(l + .08f*c, t - .27f*c, l + 1.55f*c, t - .07f*c, 0f),
-            floatArrayOf(right - 1.55f*c, t - .27f*c, right - .08f*c, t - .07f*c, 1f),
-            floatArrayOf(l + .08f*c, bottom + .07f*c, l + 1.42f*c, bottom + .27f*c, 2f),
-            floatArrayOf(right - 1.42f*c, bottom + .07f*c, right - .08f*c, bottom + .27f*c, 3f)
-        )
-        specs.forEach { s ->
-            val path = snowPaths[s[4].toInt()]
-            path.reset()
-            val x1 = s[0]; val y1 = s[1]; val x2 = s[2]; val y2 = s[3]
-            val span = x2 - x1
-            if (s[4] < 2f) {
-                path.moveTo(x1, y1 + c * .05f)
-                path.cubicTo(x1 + span*.22f, y1 - c*.07f, x1 + span*.27f, y1 + c*.11f, x1 + span*.48f, y1 + c*.04f)
-                path.cubicTo(x1 + span*.68f, y1 - c*.04f, x1 + span*.79f, y1 + c*.10f, x2, y2 + c*.02f)
-                path.lineTo(x2, t - c*.055f)
-                path.lineTo(x1, t - c*.055f)
-            } else {
-                path.moveTo(x1, y1 - c * .02f)
-                path.cubicTo(x1 + span*.20f, y1 + c*.07f, x1 + span*.34f, y1 - c*.08f, x1 + span*.52f, y1 - c*.02f)
-                path.cubicTo(x1 + span*.72f, y1 + c*.07f, x1 + span*.86f, y1 - c*.07f, x2, y2)
-                path.lineTo(x2, bottom + c*.055f)
-                path.lineTo(x1, bottom + c*.055f)
-            }
-            path.close()
-            canvas.drawPath(path, snowFillPaint)
-            canvas.drawPath(path, snowEdgePaint)
+        val right = left + 8f * c
+        val bottom = top + 9f * c
+        val save = canvas.save()
+        canvas.clipRoundRect(boardRect, c * .15f, c * .15f)
+
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(42, 57, 83, 92)
+            style = Paint.Style.FILL
+            setShadowLayer(c * .055f, 0f, c * .025f, Color.argb(65, 54, 75, 82))
+        }
+        val snow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, boardRect.top, 0f, boardRect.top + c * .42f,
+                intArrayOf(Color.rgb(250, 253, 251), Color.rgb(220, 235, 236)), null, Shader.TileMode.CLAMP)
+            style = Paint.Style.FILL
+        }
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(190, 255, 255, 255)
+            style = Paint.Style.STROKE
+            strokeWidth = c * .018f
+            strokeCap = Paint.Cap.ROUND
         }
 
-        // A few tiny snow grains add natural variation without entering the board.
-        val grains = arrayOf(
-            floatArrayOf(boardRect.left + c*.22f, boardRect.top + c*.22f, c*.025f),
-            floatArrayOf(boardRect.left + c*.63f, boardRect.top + c*.20f, c*.018f),
-            floatArrayOf(boardRect.right - c*.42f, boardRect.top + c*.24f, c*.022f),
-            floatArrayOf(boardRect.left + c*.35f, boardRect.bottom - c*.22f, c*.02f),
-            floatArrayOf(boardRect.right - c*.28f, boardRect.bottom - c*.25f, c*.028f)
-        )
-        grains.forEach { canvas.drawCircle(it[0], it[1], it[2], snowSpeckPaint) }
+        fun drift(cx: Float, cy: Float, rx: Float, ry: Float, seed: Float) {
+            val p = Path().apply {
+                moveTo(cx - rx, cy + ry * .12f)
+                cubicTo(cx - rx * .88f, cy - ry * .42f, cx - rx * .52f, cy - ry * .72f, cx - rx * .22f, cy - ry * .48f)
+                cubicTo(cx + rx * .02f, cy - ry * 1.02f, cx + rx * .38f, cy - ry * .62f, cx + rx * .52f, cy - ry * .36f)
+                cubicTo(cx + rx * .92f, cy - ry * .48f, cx + rx * 1.08f, cy - ry * .02f, cx + rx * .86f, cy + ry * .22f)
+                cubicTo(cx + rx * .48f, cy + ry * .60f, cx - rx * .48f, cy + ry * .58f, cx - rx, cy + ry * .12f)
+                close()
+            }
+            canvas.drawPath(p, shadow)
+            canvas.drawPath(p, snow)
+            canvas.drawPath(p, rim)
+            val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(90, 255, 255, 255)
+                strokeWidth = c * .012f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(cx - rx * .48f, cy - ry * .20f, cx - rx * .12f, cy - ry * .36f, glint)
+        }
+
+        // Larger banks sit on the wooden frame and corners.
+        drift(boardRect.left + c * .52f, boardRect.top + c * .12f, c * .56f, c * .19f, 0f)
+        drift(boardRect.right - c * .58f, boardRect.top + c * .13f, c * .62f, c * .20f, 1f)
+        drift(boardRect.left + c * .55f, boardRect.bottom - c * .13f, c * .60f, c * .20f, 2f)
+        drift(boardRect.right - c * .52f, boardRect.bottom - c * .12f, c * .58f, c * .19f, 3f)
+
+        // Small drifts soften only short grid sections between intersections.
+        drift(left + c * 2.48f, top + c * 2f, c * .31f, c * .105f, 4f)
+        drift(left + c * 5.58f, top + c * 7f, c * .34f, c * .10f, 5f)
+        drift(left + c * 6.48f, top + c * 4.48f, c * .27f, c * .09f, 6f)
+
+        canvas.restoreToCount(save)
     }
 
     private fun drawPiece(canvas: Canvas, p: Piece, x: Float, y: Float) {
