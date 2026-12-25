@@ -9,6 +9,39 @@ import java.util.concurrent.TimeUnit
 data class Move(val fr: Int, val fc: Int, val tr: Int, val tc: Int)
 data class Piece(val side: Int, val kind: Char)
 
+/**
+ * Conservative device profile for native Android CPUs.
+ * Runtime.maxMemory is the app heap limit, not total physical RAM, so it is
+ * used together with the available processor count rather than alone.
+ */
+internal data class EnginePerformanceProfile(
+    val tier: String,
+    val workers: Int,
+    val tableSize: Int,
+    val level6BudgetMs: Long,
+    val level7BudgetMs: Long,
+    val level6Depth: Int,
+    val level7Depth: Int
+) {
+    companion object {
+        fun detect(): EnginePerformanceProfile {
+            val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+            val heapMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+            return when {
+                cores <= 4 || heapMb <= 192L -> EnginePerformanceProfile(
+                    "省电", 2, 1 shl 12, 1_600L, 2_500L, 10, 14
+                )
+                cores <= 6 || heapMb <= 256L -> EnginePerformanceProfile(
+                    "均衡", 3, 1 shl 13, 2_200L, 3_500L, 11, 15
+                )
+                else -> EnginePerformanceProfile(
+                    "性能", 4, 1 shl 14, 2_800L, 5_000L, 12, 16
+                )
+            }
+        }
+    }
+}
+
 class XiangqiGame {
     val board = Array(10) { arrayOfNulls<Piece>(9) }
     var redTurn = true
@@ -264,10 +297,12 @@ class XiangqiGame {
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
         if (level >= 6) {
-            val budget = timeBudgetMs ?: if (level == 7) 5_000L else 2_800L
-            val depthLimit = if (level == 7) 16 else 12
-            val tableSize = if (level == 7) (1 shl 15) else (1 shl 13)
-            return chooseParallelAiMove(moves, budget, preferredMove, depthLimit, tableSize)
+            val profile = EnginePerformanceProfile.detect()
+            val budget = timeBudgetMs ?: if (level == 7) profile.level7BudgetMs else profile.level6BudgetMs
+            val depthLimit = if (level == 7) profile.level7Depth else profile.level6Depth
+            return chooseParallelAiMove(
+                moves, budget, preferredMove, depthLimit, profile.tableSize, profile.workers
+            )
         }
         if (level == 1) {
             val ranked = orderMoves(moves)
@@ -322,7 +357,8 @@ class XiangqiGame {
         timeBudgetMs: Long,
         preferredMove: Move? = null,
         maxDepth: Int = 12,
-        tableSize: Int = 1 shl 13
+        tableSize: Int = 1 shl 13,
+        workerCount: Int = 3
     ): Move? {
         if (moves.isEmpty()) return null
         val deadline = System.nanoTime() + timeBudgetMs.coerceAtLeast(100L) * 1_000_000L
@@ -336,7 +372,7 @@ class XiangqiGame {
         val contexts = ordered.associateWith {
             SearchContext(deadline, calculateSearchHash(-1), tableSize)
         }
-        val executor = Executors.newFixedThreadPool(minOf(6, ordered.size))
+        val executor = Executors.newFixedThreadPool(minOf(workerCount.coerceIn(1, 4), ordered.size))
         val completion = ExecutorCompletionService<Pair<Move, Int>>(executor)
         try {
             for (depth in 1..maxDepth) {
