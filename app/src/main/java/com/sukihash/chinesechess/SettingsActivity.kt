@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.CheckBox
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 
 class SettingsActivity : Activity() {
@@ -89,6 +90,22 @@ class SettingsActivity : Activity() {
             prefs.edit().remove("wallpaper_uri").apply()
             recreate()
         })
+        val opacityLabel = description("壁纸显示强度")
+        backgroundCard.addView(opacityLabel)
+        val opacitySlider = SeekBar(this).apply {
+            max = 85
+            progress = (prefs.getInt("wallpaper_opacity", 100) - 15).coerceIn(0, 85)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        prefs.edit().putInt("wallpaper_opacity", progress + 15).apply()
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        backgroundCard.addView(opacitySlider, LinearLayout.LayoutParams(-1, dp(42)))
         content.addView(backgroundCard)
         val gameCard = card()
         gameCard.addView(section("其他设置"))
