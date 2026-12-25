@@ -67,12 +67,15 @@ class MainActivity : Activity() {
     private lateinit var ip: EditText
     private lateinit var undoButton: Button
     private lateinit var restartButton: Button
+    private lateinit var hintButton: Button
     private lateinit var startButton: Button
     private var lanCollapsed = true
     private var awaitingUndoReply = false
     private var aiThinking = false
     private var gameEpoch = 0L
     @Volatile private var ponderEpoch = 0L
+    @Volatile private var hintEpoch = 0L
+    @Volatile private var hintThinking = false
     @Volatile private var ponderThread: Thread? = null
     private val ponderResults = ConcurrentHashMap<Move, Move>()
     private var lanRoleChosen = false
@@ -454,6 +457,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 gameEpoch++
+                cancelHint()
                 stopPondering()
                 game.reset()
                 board.localSide = if (mode == "同机双人") 0 else 1
@@ -507,6 +511,7 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         board = BoardView(this, game) { move ->
+            cancelHint()
             if (mode == "局域网") lan.send(move)
             board.animateLastMove()
             updateStatus()
@@ -566,6 +571,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(4), dp(2), dp(2))
         }
+        hintButton = actionButton("提示", true) { requestHint() }
         undoButton = actionButton("悔棋", false) {
             if (aiThinking) return@actionButton
             if (mode == "局域网") {
@@ -598,6 +604,9 @@ class MainActivity : Activity() {
                 .setPositiveButton("重新开始") { _, _ -> restartGame() }
                 .show()
         }
+        gameSidePanel.addView(hintButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
         gameSidePanel.addView(undoButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
             marginStart = dp(3); marginEnd = dp(3)
         })
@@ -608,8 +617,64 @@ class MainActivity : Activity() {
         gamePage.addView(gameBody, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
+    private fun cancelHint() {
+        hintEpoch++
+        hintThinking = false
+        if (::hintButton.isInitialized) hintButton.isEnabled = true
+        if (::board.isInitialized) board.setHintMove(null)
+    }
+
+    private fun requestHint() {
+        if (mode != "人机" || !game.redTurn || game.finished || aiThinking || hintThinking) return
+        cancelHint()
+        hintThinking = true
+        hintButton.isEnabled = false
+        board.isEnabled = false
+        status.text = "正在用最高强度计算提示…"
+        val requestEpoch = hintEpoch
+        val position = game.copyForAnalysis()
+        Thread {
+            var result: Move? = null
+            try {
+                if (aiEngine == "pikafish") {
+                    val engine = pikafishEngine ?: PikafishEngine(applicationContext).also { pikafishEngine = it }
+                    result = engine.chooseMove(position, 7) { message ->
+                        main.post {
+                            if (requestEpoch == hintEpoch && hintThinking) status.text = message
+                        }
+                    }
+                } else {
+                    result = position.chooseAiMove(7, side = 1)
+                }
+            } catch (e: Exception) {
+                Log.e("XiangqiHint", "Hint search failed", e)
+                if (aiEngine == "pikafish") {
+                    result = try { position.chooseAiMove(7, side = 1) } catch (fallback: Exception) {
+                        Log.e("XiangqiHint", "Built-in hint fallback failed", fallback)
+                        null
+                    }
+                }
+            }
+            main.post {
+                if (requestEpoch != hintEpoch || !hintThinking || isFinishing || isDestroyed) return@post
+                hintThinking = false
+                hintButton.isEnabled = true
+                board.isEnabled = true
+                if (result != null && game.redTurn && !game.finished) {
+                    board.setHintMove(result)
+                    val from = "${'a' + result.fc}${9 - result.fr}"
+                    val to = "${'a' + result.tc}${9 - result.tr}"
+                    status.text = "推荐着法：$from → $to（最高强度）"
+                } else {
+                    status.text = "当前局面没有可用提示"
+                }
+            }
+        }.apply { name = "Xiangqi-Hint-Search"; isDaemon = true }.start()
+    }
+
     private fun restartGame() {
             gameEpoch++
+            cancelHint()
             stopPondering()
             if (mode == "局域网") {
                 lan.disconnect()
