@@ -708,7 +708,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = if (selectedTheme == 5 || selectedTheme == 6) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         root.setBackgroundColor(t.bg)
-        homeContent.setBackgroundColor(t.bg)
+        homeContent.setBackgroundColor(if (selectedTheme == 6) Color.TRANSPARENT else t.bg)
         gamePage.setBackgroundColor(t.bg)
         homeTitle.setTextColor(t.text)
         christmasBanner.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
