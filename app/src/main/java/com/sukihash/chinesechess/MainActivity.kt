@@ -34,6 +34,7 @@ private data class ChessTheme(
 class MainActivity : Activity() {
     private val game = XiangqiGame()
     private lateinit var root: FrameLayout
+    private lateinit var wallpaperView: ImageView
     private lateinit var bottomNavigation: LinearLayout
     private lateinit var homePage: ScrollView
     private lateinit var homeContent: LinearLayout
@@ -149,6 +150,12 @@ class MainActivity : Activity() {
                 isClickable = false
                 isFocusable = false
             }
+            wallpaperView = ImageView(this@MainActivity).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                isClickable = false
+                isFocusable = false
+            }
+            addView(wallpaperView, FrameLayout.LayoutParams(-1, -1))
             addView(christmasDecor, FrameLayout.LayoutParams(-1, -1))
             snowOverlay = ChristmasSnowView(this@MainActivity).apply {
                 visibility = View.GONE
@@ -189,6 +196,7 @@ class MainActivity : Activity() {
         showHomePage()
         applyAdaptiveLayout()
         applyTheme()
+        applyWallpaper()
         updateModeUi()
         updateDifficultyUi()
     }
@@ -795,6 +803,7 @@ class MainActivity : Activity() {
         if (::root.isInitialized) {
             selectedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getInt("selected_theme", selectedTheme).coerceIn(0, themes.lastIndex)
             applyTheme()
+            applyWallpaper()
         }
     }
 
@@ -816,8 +825,8 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = if (selectedTheme == 5) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         root.setBackgroundColor(t.bg)
-        homeContent.setBackgroundColor(if (selectedTheme == 6) Color.TRANSPARENT else t.bg)
-        gamePage.setBackgroundColor(t.bg)
+        homeContent.setBackgroundColor(Color.TRANSPARENT)
+        gamePage.setBackgroundColor(Color.TRANSPARENT)
         homeTitle.setTextColor(t.text)
         christmasBanner.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         christmasDecor.visibility = if (selectedTheme == 6 && homePage.visibility == View.VISIBLE) View.VISIBLE else View.GONE
@@ -838,7 +847,7 @@ class MainActivity : Activity() {
         homeStatus.setTextColor(t.muted)
         modeInfo.setTextColor(t.accent)
         status.setTextColor(t.text)
-        boardFrame.background = rounded(t.panel, 18)
+        boardFrame.background = rounded(Color.TRANSPARENT, 18)
         ip.setTextColor(t.text)
         ip.setHintTextColor(t.muted)
         ip.background = rounded(t.bg, 10, t.muted)
@@ -892,6 +901,25 @@ class MainActivity : Activity() {
         board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom,
             t.pieceEdge, t.hint, t.accent, selectedTheme == 6)
         board.invalidate()
+    }
+
+    private fun applyWallpaper() {
+        if (!::wallpaperView.isInitialized) return
+        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val uri = prefs.getString("wallpaper_uri", null)
+        wallpaperView.alpha = (prefs.getInt("wallpaper_opacity", 100) / 100f).coerceIn(.15f, 1f)
+        if (uri.isNullOrBlank()) {
+            wallpaperView.setImageDrawable(null)
+            wallpaperView.visibility = View.GONE
+            return
+        }
+        try {
+            wallpaperView.setImageURI(android.net.Uri.parse(uri))
+            wallpaperView.visibility = if (wallpaperView.drawable != null) View.VISIBLE else View.GONE
+        } catch (e: Exception) {
+            Log.w("Wallpaper", "Unable to load selected wallpaper", e)
+            wallpaperView.visibility = View.GONE
+        }
     }
 
     private fun updateModeUi() {
