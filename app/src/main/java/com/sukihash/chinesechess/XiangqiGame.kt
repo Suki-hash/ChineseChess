@@ -226,7 +226,7 @@ class XiangqiGame {
         return copy
     }
 
-    // AI levels: 1 beginner, 2 normal, 3 hard, 4 expert, 5 master.
+    // AI levels: 1 beginner through 7 grandmaster.
     // Iterative deepening guarantees a usable move even when the time budget expires.
     private class SearchContext(val deadlineNanos: Long, initialHash: Long, tableSize: Int = 1 shl 16) {
         var nodes: Int = 0
@@ -260,18 +260,23 @@ class XiangqiGame {
     private object SearchTimeout : RuntimeException()
 
     fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null, preferredMove: Move? = null): Move? {
-        val level = difficulty.coerceIn(1, 6)
+        val level = difficulty.coerceIn(1, 7)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
-        if (level == 6) return chooseParallelAiMove(moves, timeBudgetMs ?: 2_000L, preferredMove)
+        if (level >= 6) {
+            val budget = timeBudgetMs ?: if (level == 7) 5_000L else 2_800L
+            val depthLimit = if (level == 7) 16 else 12
+            val tableSize = if (level == 7) (1 shl 15) else (1 shl 13)
+            return chooseParallelAiMove(moves, budget, preferredMove, depthLimit, tableSize)
+        }
         if (level == 1) {
             val ranked = orderMoves(moves)
             return (if (inCheck(-1)) ranked else ranked.take(10)).random()
         }
 
-        val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 6 }
-        val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 24 }
-        val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2200L }
+        val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 7 }
+        val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 28 }
+        val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2600L }
         val deadline = System.nanoTime() + (timeBudgetMs ?: timeLimitMs) * 1_000_000L
         val context = SearchContext(deadline, calculateSearchHash(-1))
         val rankedMoves = orderMoves(moves)
@@ -312,7 +317,13 @@ class XiangqiGame {
      * Root-parallel extreme search. Each root move gets an isolated board and
      * transposition table; workers never mutate another worker's position.
      */
-    private fun chooseParallelAiMove(moves: List<Move>, timeBudgetMs: Long, preferredMove: Move? = null): Move? {
+    private fun chooseParallelAiMove(
+        moves: List<Move>,
+        timeBudgetMs: Long,
+        preferredMove: Move? = null,
+        maxDepth: Int = 12,
+        tableSize: Int = 1 shl 13
+    ): Move? {
         if (moves.isEmpty()) return null
         val deadline = System.nanoTime() + timeBudgetMs.coerceAtLeast(100L) * 1_000_000L
         val rankedMoves = orderMoves(moves)
@@ -323,12 +334,12 @@ class XiangqiGame {
         }
         var bestMove = ordered.first()
         val contexts = ordered.associateWith {
-            SearchContext(deadline, calculateSearchHash(-1), 1 shl 12)
+            SearchContext(deadline, calculateSearchHash(-1), tableSize)
         }
         val executor = Executors.newFixedThreadPool(minOf(6, ordered.size))
         val completion = ExecutorCompletionService<Pair<Move, Int>>(executor)
         try {
-            for (depth in 1..12) {
+            for (depth in 1..maxDepth) {
                 if (System.nanoTime() >= deadline) break
                 var submitted = 0
                 for (move in ordered) {
@@ -392,6 +403,7 @@ class XiangqiGame {
      * exact human move that was predicted.
      */
     fun ponderResponses(
+        difficulty: Int = 6,
         maxCandidates: Int = 3,
         perCandidateBudgetMs: Long = 350L,
         onResult: (Move, Move) -> Unit
@@ -405,7 +417,7 @@ class XiangqiGame {
             val predicted = copyForAnalysis()
             if (!predicted.play(humanMove) || predicted.finished) continue
             val reply = try {
-                predicted.chooseAiMove(6, perCandidateBudgetMs)
+                predicted.chooseAiMove(difficulty, perCandidateBudgetMs)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 return
