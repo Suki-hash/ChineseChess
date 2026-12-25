@@ -259,11 +259,11 @@ class XiangqiGame {
 
     private object SearchTimeout : RuntimeException()
 
-    fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null): Move? {
+    fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null, preferredMove: Move? = null): Move? {
         val level = difficulty.coerceIn(1, 6)
         val moves = legalMoves(-1)
         if (moves.isEmpty()) return null
-        if (level == 6) return chooseParallelAiMove(moves, timeBudgetMs ?: 2_000L)
+        if (level == 6) return chooseParallelAiMove(moves, timeBudgetMs ?: 2_000L, preferredMove)
         if (level == 1) {
             val ranked = moves.sortedByDescending { moveOrder(it) }.take(10)
             return ranked.random()
@@ -309,10 +309,15 @@ class XiangqiGame {
      * Root-parallel extreme search. Each root move gets an isolated board and
      * transposition table; workers never mutate another worker's position.
      */
-    private fun chooseParallelAiMove(moves: List<Move>, timeBudgetMs: Long): Move? {
+    private fun chooseParallelAiMove(moves: List<Move>, timeBudgetMs: Long, preferredMove: Move? = null): Move? {
         if (moves.isEmpty()) return null
         val deadline = System.nanoTime() + timeBudgetMs.coerceAtLeast(100L) * 1_000_000L
-        val ordered = orderMoves(moves)
+        val rankedMoves = orderMoves(moves)
+        val ordered = if (preferredMove != null && preferredMove in rankedMoves) {
+            listOf(preferredMove) + rankedMoves.filter { it != preferredMove }
+        } else {
+            rankedMoves
+        }
         var bestMove = ordered.first()
         val contexts = ordered.associateWith {
             SearchContext(deadline, calculateSearchHash(-1), 1 shl 12)
