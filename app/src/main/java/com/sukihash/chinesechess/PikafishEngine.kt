@@ -78,7 +78,7 @@ internal class PikafishEngine(context: Context) {
                     val token = line.removePrefix("bestmove ").trim().substringBefore(' ')
                     return@synchronized position.parsePikafishMove(token)
                 }
-                if (process?.isAlive != true) {
+                if (!isRunning(process)) {
                     throw IOException("Pikafish 进程意外退出")
                 }
             }
@@ -146,7 +146,7 @@ internal class PikafishEngine(context: Context) {
     }
 
     private fun ensureStarted(network: File) {
-        if (process?.isAlive == true) return
+        if (isRunning(process)) return
         stopProcess()
 
         val executable = File(appContext.applicationInfo.nativeLibraryDir, ENGINE_FILE)
@@ -207,7 +207,7 @@ internal class PikafishEngine(context: Context) {
                 throw IOException(line)
             }
             if (line.startsWith(prefix)) return line
-            if (process?.isAlive != true) throw IOException("Pikafish 进程已退出：$line")
+            if (!isRunning(process)) throw IOException("Pikafish 进程已退出：$line")
         }
         return null
     }
@@ -219,20 +219,40 @@ internal class PikafishEngine(context: Context) {
     private fun stopProcess() {
         val old = process
         try {
-            if (old?.isAlive == true) {
+            if (isRunning(old)) {
                 writer?.write("quit")
                 writer?.newLine()
                 writer?.flush()
-                if (!old.waitFor(300, TimeUnit.MILLISECONDS)) old.destroy()
-                if (!old.waitFor(300, TimeUnit.MILLISECONDS)) old.destroyForcibly()
+                if (!waitForExit(old, 300L)) old.destroy()
+                if (!waitForExit(old, 300L)) old.destroy()
             }
         } catch (_: Exception) {
-            old?.destroyForcibly()
+            old?.destroy()
         } finally {
             process = null
             writer = null
             outputLines.clear()
         }
+    }
+
+    // Use exitValue polling for compatibility with older Android releases.
+    private fun isRunning(candidate: Process?): Boolean {
+        if (candidate == null) return false
+        return try {
+            candidate.exitValue()
+            false
+        } catch (_: IllegalThreadStateException) {
+            true
+        }
+    }
+
+    private fun waitForExit(candidate: Process, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (System.nanoTime() < deadline) {
+            if (!isRunning(candidate)) return true
+            Thread.sleep(10L)
+        }
+        return !isRunning(candidate)
     }
 
     private fun sha256(file: File): String {
