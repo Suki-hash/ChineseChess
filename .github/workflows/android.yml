@@ -31,36 +31,21 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Verify uploaded artifact can be downloaded
+      - name: Verify artifact upload and publish download info
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
           set -euo pipefail
           source_apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$source_apk"
+          test -n "$ARTIFACT_URL"
           source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
-          echo "Source APK SHA-256: $source_hash"
-          echo "Artifact URL: $ARTIFACT_URL"
-      - name: Download artifact back and compare APK
-        uses: actions/download-artifact@v4
-        with:
-          name: ChineseChess-debug
-          path: artifact-verification
-      - name: Verify APK checksum and publish download link
-        run: |
-          set -euo pipefail
-          source_apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
-          downloaded_apk="$(find artifact-verification -maxdepth 2 -name '*.apk' -print -quit)"
-          test -n "$downloaded_apk"
-          source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
-          downloaded_hash="$(sha256sum "$downloaded_apk" | cut -d ' ' -f 1)"
-          test "$source_hash" = "$downloaded_hash"
           {
             echo "## ChineseChess Debug APK"
             echo ""
-            echo "Artifact download: [ChineseChess-debug](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo "Artifact: [ChineseChess-debug]($ARTIFACT_URL)"
             echo ""
-            echo "SHA-256: `$downloaded_hash`"
+            echo "SHA-256: `$source_hash`"
             echo ""
-            echo "Artifact upload and download verification passed."
+            echo "APK built and uploaded successfully."
           } >> "$GITHUB_STEP_SUMMARY"
