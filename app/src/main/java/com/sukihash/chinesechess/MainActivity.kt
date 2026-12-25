@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         ChessTheme("圣诞", Color.rgb(234,243,239), Color.rgb(250,253,250), Color.rgb(181,76,66), Color.rgb(102,128,115), Color.rgb(39,70,57), Color.rgb(244,226,195), Color.rgb(218,190,148), Color.rgb(105,88,68), Color.rgb(176,143,99), Color.rgb(255,251,235), Color.rgb(224,199,158), Color.rgb(139,101,64), Color.rgb(53,151,111))
     )
 
-    private val lan = LanManager({ m, sequence, expectedHash -> main.post {
+    private val lan: LanManager by lazy { LanManager({ m, sequence, expectedHash -> main.post {
         try {
             if (mode != "局域网") {
                 Log.w("XiangqiLAN", "discard incoming move outside LAN mode: $m")
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         }
         undoButton.isEnabled = true
         board.isEnabled = true
-    } }, { room -> main.post { addRoomItem(room) } })
+    } }, { room -> main.post { addRoomItem(room) } }) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
