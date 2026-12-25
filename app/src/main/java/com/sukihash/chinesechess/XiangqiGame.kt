@@ -232,6 +232,21 @@ class XiangqiGame {
         if(captured?.kind?.lowercaseChar()=='k') { finished=true; message=if(captured.side==1)"黑方胜" else "红方胜" }
         return true
     }
+    /** Stable position fingerprint shared by LAN peers; excludes UI/history metadata. */
+    fun positionHash(): Long {
+        var hash = -3750763034362895579L
+        fun mix(value: Int) {
+            hash = hash xor value.toLong()
+            hash *= 1099511628211L
+        }
+        for (r in 0..9) for (c in 0..8) {
+            val piece = board[r][c]
+            mix(if (piece == null) 0 else (piece.side + 2) * 31 + piece.kind.code)
+        }
+        mix(if (redTurn) 1 else 2)
+        return hash and Long.MAX_VALUE
+    }
+
     fun undoLast(): Boolean {
         val snapshot = history.removeLastOrNull() ?: return false
         if (moveHistory.isNotEmpty()) moveHistory.removeAt(moveHistory.lastIndex)
