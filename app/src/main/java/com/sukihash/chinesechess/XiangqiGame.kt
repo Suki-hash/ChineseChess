@@ -428,7 +428,9 @@ class XiangqiGame {
     private fun moveOrder(move: Move): Int {
         val target = board[move.tr][move.tc]
         val attacker = board[move.fr][move.fc]
-        return (target?.let { pieceValue(it.kind) } ?: 0) * 10 -
+        val tactical = if (attacker != null && moveGivesCheck(move, attacker.side)) 1_400 else 0
+        return tactical +
+            (target?.let { pieceValue(it.kind) } ?: 0) * 10 -
             (attacker?.let { pieceValue(it.kind) } ?: 0) +
             (4 - abs(4 - move.tc)) * 2
     }
@@ -468,7 +470,9 @@ class XiangqiGame {
         // the side to move is in check (checkmate) or stalemated (困毙).
         // Detect terminal positions before the horizon evaluation as well.
         if (depth <= 0) {
-            return if (legalMoves(side).isEmpty()) -900_000 else evaluate(side)
+            // Do not stop at a quiet material evaluation: forcing checks and
+            // captures at the horizon are exactly where short forced mates hide.
+            return quiescence(alphaStart, betaStart, side, context, 6)
         }
 
         val alphaOriginal = alphaStart
@@ -520,6 +524,81 @@ class XiangqiGame {
             context.table[slot] = TTEntry(context.hash, depth, best, flag, bestMove)
         }
         return best
+    }
+
+    /**
+     * Tactical continuation at the nominal search horizon.
+     * Search every legal evasion while checked, otherwise continue captures
+     * and checking moves so the AI cannot evaluate a position immediately
+     * before an obvious rook/cannon mating check as if it were quiet.
+     */
+    private fun quiescence(
+        alphaStart: Int,
+        betaStart: Int,
+        side: Int,
+        context: SearchContext,
+        remaining: Int
+    ): Int {
+        checkSearchTime(context)
+        val checked = inCheck(side)
+        val allMoves = legalMoves(side)
+        if (allMoves.isEmpty()) return -900_000
+
+        if (remaining <= 0) {
+            if (!checked) return evaluate(side)
+            // Even at the safety cap, never stand pat while the king is in check.
+            var best = Int.MIN_VALUE
+            for (move in allMoves) {
+                val undo = applySearchMove(move, context)
+                val score = try { -evaluate(-side) } finally {
+                    undoSearchMove(move, undo, context)
+                }
+                if (score > best) best = score
+            }
+            return best
+        }
+
+        var alpha = alphaStart
+        val beta = betaStart
+        var best = Int.MIN_VALUE
+        val candidates: List<Move>
+        if (checked) {
+            // A checked king has no stand-pat option: every legal evasion matters.
+            candidates = allMoves
+        } else {
+            val standPat = evaluate(side)
+            best = standPat
+            if (standPat >= beta) return standPat
+            if (standPat > alpha) alpha = standPat
+            candidates = allMoves.filter { move ->
+                board[move.tr][move.tc] != null || moveGivesCheck(move, side)
+            }
+            if (candidates.isEmpty()) return best
+        }
+
+        for (move in candidates) {
+            val undo = applySearchMove(move, context)
+            val score = try {
+                -quiescence(-beta, -alpha, -side, context, remaining - 1)
+            } finally {
+                undoSearchMove(move, undo, context)
+            }
+            if (score > best) best = score
+            if (score > alpha) alpha = score
+            if (alpha >= beta) break
+        }
+        return best
+    }
+
+    private fun moveGivesCheck(move: Move, side: Int): Boolean {
+        val moved = board[move.fr][move.fc] ?: return false
+        val captured = board[move.tr][move.tc]
+        board[move.tr][move.tc] = moved
+        board[move.fr][move.fc] = null
+        val givesCheck = inCheck(-side)
+        board[move.fr][move.fc] = moved
+        board[move.tr][move.tc] = captured
+        return givesCheck
     }
 
     private data class SearchUndo(val moved: Piece?, val captured: Piece?, val oldHash: Long)
