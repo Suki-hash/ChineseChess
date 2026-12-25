@@ -49,4 +49,21 @@ class XiangqiGameTest {
         assertTrue(game.finished)
         assertEquals("红方被将死，黑方胜", game.message)
     }
+    @Test
+    fun exportsStartingPositionInPikafishFenNotation() {
+        val game = XiangqiGame()
+        assertEquals(
+            "rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w",
+            game.toPikafishFen()
+        )
+    }
+
+    @Test
+    fun convertsPikafishCoordinatesToBoardIndices() {
+        val game = XiangqiGame()
+        assertEquals(Move(9, 1, 7, 2), game.parsePikafishMove("b0c2"))
+        assertEquals(Move(0, 7, 2, 6), game.parsePikafishMove("h9g7"))
+        assertEquals(null, game.parsePikafishMove("(none)"))
+    }
+
 }
