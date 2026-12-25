@@ -345,16 +345,17 @@ class XiangqiGame {
         return Move(9 - fromRank, fromCol, 9 - toRank, toCol)
     }
 
-    fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null, preferredMove: Move? = null): Move? {
+    fun chooseAiMove(difficulty: Int = 2, timeBudgetMs: Long? = null, preferredMove: Move? = null, side: Int = -1): Move? {
+        val searchSide = if (side >= 0) 1 else -1
         val level = difficulty.coerceIn(1, 7)
-        val moves = legalMoves(-1)
+        val moves = legalMoves(searchSide)
         if (moves.isEmpty()) return null
         if (level >= 6) {
             val profile = EnginePerformanceProfile.detect()
             val budget = timeBudgetMs ?: if (level == 7) profile.level7BudgetMs else profile.level6BudgetMs
             val depthLimit = if (level == 7) profile.level7Depth else profile.level6Depth
             return chooseParallelAiMove(
-                moves, budget, preferredMove, depthLimit, profile.tableSize, profile.workers
+                moves, budget, preferredMove, depthLimit, profile.tableSize, profile.workers, searchSide
             )
         }
         if (level == 1) {
@@ -366,11 +367,11 @@ class XiangqiGame {
         val width = when (level) { 2 -> 10; 3 -> 14; 4 -> 18; else -> 28 }
         val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2600L }
         val deadline = System.nanoTime() + (timeBudgetMs ?: timeLimitMs) * 1_000_000L
-        val context = SearchContext(deadline, calculateSearchHash(-1))
+        val context = SearchContext(deadline, calculateSearchHash(searchSide))
         val rankedMoves = orderMoves(moves)
         // If the AI is in check, every legal move is an evasion. Do not let
         // the root width limit discard a potentially critical defense.
-        val ordered = if (inCheck(-1)) rankedMoves else rankedMoves.take(width)
+        val ordered = if (inCheck(searchSide)) rankedMoves else rankedMoves.take(width)
         var bestMove: Move = ordered.firstOrNull() ?: moves.first()
 
         for (depth in 1..maxDepth) {
@@ -382,7 +383,7 @@ class XiangqiGame {
                     checkSearchTime(context)
                     val undo = applySearchMove(move, context)
                     val score = try {
-                        -search(depth - 1, 1, -1_000_000, -alpha, width, context)
+                        -search(depth - 1, -searchSide, -1_000_000, -alpha, width, context)
                     } finally {
                         undoSearchMove(move, undo, context)
                     }
@@ -411,7 +412,8 @@ class XiangqiGame {
         preferredMove: Move? = null,
         maxDepth: Int = 12,
         tableSize: Int = 1 shl 13,
-        workerCount: Int = 3
+        workerCount: Int = 3,
+        side: Int = -1
     ): Move? {
         if (moves.isEmpty()) return null
         val deadline = System.nanoTime() + timeBudgetMs.coerceAtLeast(100L) * 1_000_000L
@@ -423,7 +425,7 @@ class XiangqiGame {
         }
         var bestMove = ordered.first()
         val contexts = ordered.associateWith {
-            SearchContext(deadline, calculateSearchHash(-1), tableSize)
+            SearchContext(deadline, calculateSearchHash(side), tableSize)
         }
         val executor = Executors.newFixedThreadPool(minOf(workerCount.coerceIn(1, 4), ordered.size))
         val completion = ExecutorCompletionService<Pair<Move, Int>>(executor)
@@ -437,7 +439,7 @@ class XiangqiGame {
                         val position = copyForAnalysis()
                         val undo = position.applySearchMove(move, context)
                         val score = try {
-                            -position.search(depth - 1, 1, -1_000_000, 1_000_000, Int.MAX_VALUE, context)
+                            -position.search(depth - 1, -side, -1_000_000, 1_000_000, Int.MAX_VALUE, context)
                         } finally {
                             position.undoSearchMove(move, undo, context)
                         }
