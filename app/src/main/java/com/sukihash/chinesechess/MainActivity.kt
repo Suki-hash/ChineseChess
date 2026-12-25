@@ -751,9 +751,20 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 4103)
         }
         option(boardImageCard, "恢复默认木质棋盘", "移除自定义棋盘图片") {
-            prefs.edit().remove("board_image_uri").apply()
+            prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
+            java.io.File(filesDir, "board-image").delete()
             board.setBoardImage(null)
         }
+        boardImageCard.addView(CheckBox(this).apply {
+            text = "显示棋盘格线"
+            textSize = 14f
+            setTextColor(themes[selectedTheme].text)
+            isChecked = prefs.getBoolean("board_grid_visible", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("board_grid_visible", checked).apply()
+                board.setGridVisible(checked)
+            }
+        })
         content.addView(boardImageCard)
 
         section("导航栏")
@@ -787,8 +798,25 @@ class MainActivity : Activity() {
                     applyWallpaper()
                 }
                 4103 -> {
-                    board.setBoardImage(uri)
-                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("board_image_uri", uri.toString()).apply()
+                    // Copy the selected image into app-private storage. Some document providers
+                    // do not support persistable URI grants, so relying on the picker URI breaks imports.
+                    val temp = java.io.File(filesDir, "board-image.tmp")
+                    val target = java.io.File(filesDir, "board-image")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        java.io.FileOutputStream(temp).use { output -> input.copyTo(output) }
+                    } ?: throw IllegalArgumentException("无法读取所选图片")
+                    if (!temp.exists() || temp.length() <= 0L) throw IllegalArgumentException("图片文件为空")
+                    board.setBoardImage(android.net.Uri.fromFile(temp)) // Decode first; keep the old image if invalid.
+                    if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧图片")
+                    if (!temp.renameTo(target)) {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    board.setBoardImage(android.net.Uri.fromFile(target))
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit()
+                        .remove("board_image_uri")
+                        .putString("board_image_path", target.absolutePath)
+                        .apply()
                 }
                 else -> return
             }
@@ -1092,12 +1120,18 @@ class MainActivity : Activity() {
 
     private fun applyBoardImage() {
         if (!::board.isInitialized) return
-        val uri = getSharedPreferences("appearance", MODE_PRIVATE).getString("board_image_uri", null)
+        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val path = prefs.getString("board_image_path", null)
+        val legacyUri = prefs.getString("board_image_uri", null)
+        val uri = path?.let { android.net.Uri.fromFile(java.io.File(it)) }
+            ?: legacyUri?.let { android.net.Uri.parse(it) }
         try {
-            board.setBoardImage(uri?.let { android.net.Uri.parse(it) })
+            board.setBoardImage(uri)
+            board.setGridVisible(prefs.getBoolean("board_grid_visible", true))
         } catch (e: Exception) {
             Log.w("BoardImage", "Unable to restore board image", e)
-            getSharedPreferences("appearance", MODE_PRIVATE).edit().remove("board_image_uri").apply()
+            prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
+            java.io.File(filesDir, "board-image").delete()
             board.setBoardImage(null)
         }
     }
