@@ -740,6 +740,22 @@ class MainActivity : Activity() {
         })
         content.addView(wallpaperCard)
 
+        section("棋盘外观")
+        val boardImageCard = card()
+        option(boardImageCard, "从相册选择棋盘图片", "自动从图片中央裁剪为 1:1，再铺到棋盘底板") {
+            val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, 4103)
+        }
+        option(boardImageCard, "恢复默认木质棋盘", "移除自定义棋盘图片") {
+            prefs.edit().remove("board_image_uri").apply()
+            board.setBoardImage(null)
+        }
+        content.addView(boardImageCard)
+
         section("导航栏")
         val navCard = card()
         navCard.addView(CheckBox(this).apply {
@@ -761,14 +777,23 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 4102 || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
             contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("wallpaper_uri", uri.toString()).apply()
-            applyWallpaper()
+            when (requestCode) {
+                4102 -> {
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("wallpaper_uri", uri.toString()).apply()
+                    applyWallpaper()
+                }
+                4103 -> {
+                    board.setBoardImage(uri)
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("board_image_uri", uri.toString()).apply()
+                }
+                else -> return
+            }
         } catch (e: Exception) {
-            AlertDialog.Builder(this).setTitle("无法使用这张图片").setMessage("系统未能授予持续读取权限，请重新选择。").setPositiveButton("确定", null).show()
+            AlertDialog.Builder(this).setTitle("无法使用这张图片").setMessage("图片读取失败，请选择其他图片。").setPositiveButton("确定", null).show()
         }
     }
 
@@ -965,6 +990,7 @@ class MainActivity : Activity() {
             selectedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getInt("selected_theme", selectedTheme).coerceIn(0, themes.lastIndex)
             applyTheme()
             applyWallpaper()
+            applyBoardImage()
         }
     }
 
@@ -1060,8 +1086,20 @@ class MainActivity : Activity() {
             }
         }
         board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom,
-            t.pieceEdge, t.hint, t.accent, selectedTheme == 6)
+            t.pieceEdge, t.hint, t.accent, false)
         board.invalidate()
+    }
+
+    private fun applyBoardImage() {
+        if (!::board.isInitialized) return
+        val uri = getSharedPreferences("appearance", MODE_PRIVATE).getString("board_image_uri", null)
+        try {
+            board.setBoardImage(uri?.let { android.net.Uri.parse(it) })
+        } catch (e: Exception) {
+            Log.w("BoardImage", "Unable to restore board image", e)
+            getSharedPreferences("appearance", MODE_PRIVATE).edit().remove("board_image_uri").apply()
+            board.setBoardImage(null)
+        }
     }
 
     private fun applyWallpaper() {
