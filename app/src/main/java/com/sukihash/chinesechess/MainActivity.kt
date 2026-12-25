@@ -162,14 +162,28 @@ class MainActivity : Activity() {
             bottomNavigation = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
+                val floating = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("floating_bottom_bar", true)
                 setPadding(dp(12), dp(6), dp(12), dp(8))
-                setBackgroundColor(Color.argb(245, 250, 252, 249))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(248, 250, 252, 249))
+                    cornerRadius = dp(if (floating) 30 else 0).toFloat()
+                    if (floating) setStroke(dp(1), Color.rgb(214, 226, 218))
+                }
+                elevation = if (floating) dp(9).toFloat() else 0f
                 addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
                 addView(navItem("设置", "⚙", false) {
                     startActivity(android.content.Intent(this@MainActivity, SettingsActivity::class.java))
                 }, LinearLayout.LayoutParams(0, dp(54), 1f))
             }
-            addView(bottomNavigation, FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM))
+            val floatingNav = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("floating_bottom_bar", true)
+            val navParams = FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM).apply {
+                if (floatingNav) {
+                    leftMargin = dp(28)
+                    rightMargin = dp(28)
+                    bottomMargin = dp(12)
+                }
+            }
+            addView(bottomNavigation, navParams)
         }
         setContentView(root)
         showHomePage()
@@ -177,6 +191,15 @@ class MainActivity : Activity() {
         applyTheme()
         updateModeUi()
         updateDifficultyUi()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (::gamePage.isInitialized && gamePage.visibility == View.VISIBLE) {
+            confirmExitGame()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun buildHomePage() {
