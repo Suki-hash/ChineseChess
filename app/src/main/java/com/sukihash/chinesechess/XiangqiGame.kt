@@ -410,7 +410,9 @@ class XiangqiGame {
 
     private fun checkSearchTime(context: SearchContext) {
         context.nodes++
-        if ((context.nodes and 15) == 0 && System.nanoTime() >= context.deadlineNanos) {
+        if (Thread.currentThread().isInterrupted ||
+            ((context.nodes and 15) == 0 && System.nanoTime() >= context.deadlineNanos)
+        ) {
             throw SearchTimeout
         }
     }
