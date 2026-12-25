@@ -67,6 +67,19 @@ class XiangqiGameTest {
     }
 
     @Test
+    fun positionHashIsStableAndUndoRestoresIt() {
+        val game = XiangqiGame()
+        val initialHash = game.positionHash()
+        assertEquals(initialHash, game.copyForAnalysis().positionHash())
+
+        assertTrue(game.play(Move(6, 0, 5, 0)))
+        assertFalse(initialHash == game.positionHash())
+
+        assertTrue(game.undoLast())
+        assertEquals(initialHash, game.positionHash())
+    }
+
+    @Test
     fun pikafishPositionCommandKeepsHistoryAcrossCopiesAndUndo() {
         val game = XiangqiGame()
         assertTrue(game.play(Move(6, 0, 5, 0)))
