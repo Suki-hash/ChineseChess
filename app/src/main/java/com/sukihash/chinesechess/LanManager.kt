@@ -422,7 +422,7 @@ class LanManager(
     }
 
     fun requestUndo(): Boolean = connected && sendRaw("UNDO_REQUEST")
-    fun respondUndo(accepted: Boolean) { sendRaw(if (accepted) "UNDO_ACCEPT" else "UNDO_REJECT") }
+    fun respondUndo(accepted: Boolean): Boolean = sendRaw(if (accepted) "UNDO_ACCEPT" else "UNDO_REJECT")
     fun isConnected(): Boolean = connected
 
     private fun closeConnection() {
