@@ -149,7 +149,7 @@ class MainActivity : Activity() {
         homePage = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(homeContent, ScrollView.LayoutParams(-1, -2))
+            addView(homeContent, FrameLayout.LayoutParams(-1, -2))
         }
 
         val header = LinearLayout(this).apply {
@@ -589,7 +589,7 @@ class MainActivity : Activity() {
             board.invalidate()
             updateModeUi()
             updateStatus()
-            homeStatus.text = if (name == "局域网") "创建房间或加入已有房间后即可开始" else "已选择$name模式"
+            homeStatus.text = if (name == "局域网") "创建房间或加入已有房间后即可开始" else "已选择${name}模式"
         }
     }
 
