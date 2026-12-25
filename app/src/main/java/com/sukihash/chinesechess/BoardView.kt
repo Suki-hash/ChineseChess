@@ -91,34 +91,90 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
     fun setBoardImage(uri: Uri?) {
         if (uri == null) {
-            boardImage?.recycle()
-            boardImage = null
-            invalidate()
+            clearBoardImage()
             return
         }
         try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                ?: throw IllegalArgumentException("无法读取图片")
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("图片尺寸无效")
-            val sample = max(bounds.outWidth, bounds.outHeight)
-            var sampleSize = 1
-            while (sample / sampleSize > 2048) sampleSize *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                ?: throw IllegalArgumentException("无法解码图片")
-            val side = min(decoded.width, decoded.height)
-            val x = (decoded.width - side) / 2
-            val y = (decoded.height - side) / 2
-            val square = Bitmap.createBitmap(decoded, x, y, side, side)
-            if (square !== decoded) decoded.recycle()
-            boardImage?.recycle()
-            boardImage = square
-            invalidate()
+            val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
+                decodeSquareBitmap(input)
+            } ?: throw IllegalArgumentException("无法读取图片内容")
+            replaceBoardBitmap(decoded)
         } catch (e: Exception) {
-            android.util.Log.w("BoardView", "Unable to load board image", e)
+            android.util.Log.e("BoardView", "Unable to load board image from URI: $uri", e)
             throw e
         }
+    }
+
+    // Board imports are copied into app-private storage. Decode those files directly rather
+    // than routing a file:// URI back through ContentResolver, which varies across providers/devices.
+    fun setBoardImageFile(file: java.io.File?) {
+        if (file == null) {
+            clearBoardImage()
+            return
+        }
+        if (!file.isFile || file.length() <= 0L) {
+            throw IllegalArgumentException("棋盘图片文件不存在或为空")
+        }
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalArgumentException("无法识别图片格式或图片已损坏")
+            }
+            val decoded = decodeSquareBitmap(file)
+                ?: throw IllegalArgumentException("图片解码失败")
+            replaceBoardBitmap(decoded)
+        } catch (e: Exception) {
+            android.util.Log.e("BoardView", "Unable to load board image file: ${file.absolutePath}", e)
+            throw e
+        }
+    }
+
+    private fun decodeSquareBitmap(file: java.io.File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = max(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (sample / sampleSize > 2048) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+        return cropSquare(decoded)
+    }
+
+    private fun decodeSquareBitmap(input: java.io.InputStream): Bitmap? {
+        val bytes = input.readBytes()
+        if (bytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = max(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (sample / sampleSize > 2048) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        return cropSquare(decoded)
+    }
+
+    private fun cropSquare(decoded: Bitmap): Bitmap {
+        val side = min(decoded.width, decoded.height)
+        val x = (decoded.width - side) / 2
+        val y = (decoded.height - side) / 2
+        val square = Bitmap.createBitmap(decoded, x, y, side, side)
+        if (square !== decoded) decoded.recycle()
+        return square
+    }
+
+    private fun replaceBoardBitmap(bitmap: Bitmap) {
+        boardImage?.takeIf { !it.isRecycled }?.recycle()
+        boardImage = bitmap
+        invalidate()
+    }
+
+    private fun clearBoardImage() {
+        boardImage?.takeIf { !it.isRecycled }?.recycle()
+        boardImage = null
+        invalidate()
     }
 
     fun setPalette(top: Int, bottom: Int, grid: Int, border: Int, pTop: Int, pBottom: Int, edge: Int, hint: Int, accent: Int, snowy: Boolean = false) {
