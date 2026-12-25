@@ -98,19 +98,27 @@ class MainActivity : Activity() {
         ChessTheme("圣诞", Color.rgb(234,243,239), Color.rgb(250,253,250), Color.rgb(181,76,66), Color.rgb(102,128,115), Color.rgb(39,70,57), Color.rgb(244,226,195), Color.rgb(218,190,148), Color.rgb(105,88,68), Color.rgb(176,143,99), Color.rgb(255,251,235), Color.rgb(224,199,158), Color.rgb(139,101,64), Color.rgb(53,151,111))
     )
 
-    private val lan = LanManager({ m -> main.post {
+    private val lan = LanManager({ m, sequence, expectedHash -> main.post {
         try {
             if (mode != "局域网") {
                 Log.w("XiangqiLAN", "discard incoming move outside LAN mode: $m")
                 return@post
             }
             if (game.play(m)) {
+                val actualHash = game.positionHash()
+                if (actualHash != expectedHash) {
+                    Log.e("XiangqiLAN", "position hash mismatch at move $sequence expected=$expectedHash actual=$actualHash")
+                    board.isEnabled = false
+                    lan.failSynchronization("局面校验失败（第 $sequence 步），已停止对局，请重新连接")
+                    return@post
+                }
                 board.animateLastMove()
                 updateStatus()
             } else {
                 Log.e("XiangqiLAN", "rejected incoming move: $m redTurn=${game.redTurn}")
                 status.text = "收到不合法棋步，棋局可能不同步，请重新连接"
                 board.isEnabled = false
+                lan.failSynchronization("收到不合法棋步，已停止对局，请重新连接")
             }
         } catch (e: Exception) {
             Log.e("XiangqiLAN", "failed to apply incoming move: $m", e)
@@ -512,7 +520,7 @@ class MainActivity : Activity() {
         }
         board = BoardView(this, game) { move ->
             cancelHint()
-            if (mode == "局域网" && !lan.send(move)) {
+            if (mode == "局域网" && !lan.send(move, game.positionHash())) {
                 val rolledBack = game.undoLast()
                 board.invalidate()
                 board.isEnabled = false
