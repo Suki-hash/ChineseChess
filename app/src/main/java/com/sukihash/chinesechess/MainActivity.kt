@@ -573,6 +573,7 @@ class MainActivity : Activity() {
         }
         hintButton = actionButton("提示", true) { requestHint() }
         undoButton = actionButton("悔棋", false) {
+            cancelHint()
             if (aiThinking) return@actionButton
             if (mode == "局域网") {
                 if (!awaitingUndoReply) {
@@ -1418,6 +1419,7 @@ class MainActivity : Activity() {
             else -> "同设备双人 · 双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
+        hintButton.visibility = if (mode == "人机") View.VISIBLE else View.GONE
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
         undoButton.isEnabled = !awaitingUndoReply && !aiThinking
         val t = themes[selectedTheme]
