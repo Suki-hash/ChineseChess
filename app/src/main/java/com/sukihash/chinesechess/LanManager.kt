@@ -39,6 +39,8 @@ class LanManager(
     private val writeLock = Any()
     private val logTag = "XiangqiLAN"
     private val random = SecureRandom()
+    @Volatile private var sentMoveSequence = 0L
+    @Volatile private var receivedMoveSequence = 0L
 
     /**
      * Start a room on an OS-assigned ephemeral TCP port.
@@ -255,10 +257,12 @@ class LanManager(
             peer.soTimeout = 5000
             val input = BufferedReader(InputStreamReader(peer.getInputStream(), StandardCharsets.UTF_8))
             val out = PrintWriter(OutputStreamWriter(peer.getOutputStream(), StandardCharsets.UTF_8), true)
-            out.println("HELLO:1")
+            out.println("HELLO:2")
             if (out.checkError()) throw IllegalStateException("发送握手消息失败")
             val hello = input.readLine()
-            if (hello != "HELLO:1") throw IllegalStateException("协议版本不一致，请双方更新到同一版本")
+            if (hello != "HELLO:2") throw IllegalStateException("协议版本不一致，请双方更新到同一版本")
+            sentMoveSequence = 0L
+            receivedMoveSequence = 0L
             peer.soTimeout = 0
             socket = peer
             writer = out
@@ -291,7 +295,7 @@ class LanManager(
                     line.startsWith("MOVE:") -> {
                         val accepted = parseMove(line.substringAfter("MOVE:"))
                         if (!accepted) {
-                            closeReason = "收到格式错误的棋步"
+                            closeReason = "收到无效或乱序棋步，棋局已停止"
                             Log.e(logTag, "invalid move payload: $line")
                             break
                         }
@@ -317,15 +321,34 @@ class LanManager(
     }
 
     private fun parseMove(value: String): Boolean {
-        val p = value.split(",").map { it.toIntOrNull() }
+        val parts = value.split(":")
+        if (parts.size != 3) return false
+        val sequence = parts[0].toLongOrNull() ?: return false
+        val expectedHash = parts[2].toLongOrNull(16) ?: return false
+        val p = parts[1].split(",").map { it.toIntOrNull() }
         if (p.size != 4 || p.any { it == null }) return false
+        if (sequence != receivedMoveSequence + 1L) return false
         val move = Move(p[0]!!, p[1]!!, p[2]!!, p[3]!!)
         if (move.fr !in 0..9 || move.tr !in 0..9 || move.fc !in 0..8 || move.tc !in 0..8) return false
-        onMove(move)
+        receivedMoveSequence = sequence
+        onMove(move, sequence, expectedHash)
         return true
     }
 
-    fun send(m: Move): Boolean = sendRaw("MOVE:${m.fr},${m.fc},${m.tr},${m.tc}")
+    fun send(m: Move, positionHash: Long): Boolean = synchronized(writeLock) {
+        val next = sentMoveSequence + 1L
+        val message = "MOVE:$next:${m.fr},${m.fc},${m.tr},${m.tc}:${positionHash.toString(16)}"
+        if (sendRaw(message)) {
+            sentMoveSequence = next
+            true
+        } else false
+    }
+
+    fun failSynchronization(reason: String) {
+        connected = false
+        onStatus(reason)
+        try { socket?.close() } catch (_: Exception) {}
+    }
 
     private fun sendRaw(message: String): Boolean = synchronized(writeLock) {
         val out = writer ?: run {
