@@ -933,9 +933,21 @@ class MainActivity : Activity() {
         if (mode != "人机" || aiDifficulty < 6 || !game.redTurn || game.finished) return
         val token = ponderEpoch
         val snapshot = game.copyForAnalysis()
+        val profile = EnginePerformanceProfile.detect()
+        val candidateCount = when (profile.tier) {
+            "省电" -> 1
+            "均衡" -> 2
+            else -> 2
+        }
+        val ponderBudget = when (profile.tier) {
+            "省电" -> 220L
+            "均衡" -> 300L
+            else -> 400L
+        }
+        Log.i("XiangqiAI", "ponder profile=${profile.tier}, cores=${Runtime.getRuntime().availableProcessors()}, candidates=$candidateCount")
         val worker = Thread {
-            snapshot.ponderResponses(difficulty = aiDifficulty, maxCandidates = 3,
-                perCandidateBudgetMs = if (aiDifficulty >= 7) 550L else 400L) { humanMove, reply ->
+            snapshot.ponderResponses(difficulty = aiDifficulty, maxCandidates = candidateCount,
+                perCandidateBudgetMs = ponderBudget) { humanMove, reply ->
                 if (token == ponderEpoch && !Thread.currentThread().isInterrupted) {
                     ponderResults[humanMove] = reply
                 }
