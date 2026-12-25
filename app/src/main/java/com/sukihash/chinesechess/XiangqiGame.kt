@@ -329,7 +329,7 @@ class XiangqiGame {
                         val position = copyForAnalysis()
                         val undo = position.applySearchMove(move, context)
                         val score = try {
-                            -position.search(depth - 1, 1, -1_000_000, 1_000_000, 36, context)
+                            -position.search(depth - 1, 1, -1_000_000, 1_000_000, Int.MAX_VALUE, context)
                         } finally {
                             position.undoSearchMove(move, undo, context)
                         }
