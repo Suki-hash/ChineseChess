@@ -80,6 +80,24 @@ class XiangqiGameTest {
     }
 
     @Test
+    fun replaySnapshotRestoresPositionAndUndoHistory() {
+        val original = XiangqiGame()
+        assertTrue(original.play(Move(6, 0, 5, 0)))
+        assertTrue(original.play(Move(3, 0, 4, 0)))
+        assertTrue(original.play(Move(7, 1, 5, 2)))
+
+        val snapshot = original.exportReplayMoves()
+        val restored = XiangqiGame()
+        assertTrue(restored.restoreReplayMoves(snapshot))
+        assertEquals(original.positionHash(), restored.positionHash())
+        assertEquals(original.toPikafishPositionCommand(), restored.toPikafishPositionCommand())
+
+        assertTrue(restored.undoLast())
+        assertTrue(original.undoLast())
+        assertEquals(original.positionHash(), restored.positionHash())
+    }
+
+    @Test
     fun pikafishPositionCommandKeepsHistoryAcrossCopiesAndUndo() {
         val game = XiangqiGame()
         assertTrue(game.play(Move(6, 0, 5, 0)))
