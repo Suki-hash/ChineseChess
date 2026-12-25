@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Color
@@ -738,7 +739,7 @@ class MainActivity : Activity() {
         option(engineCard, "Pikafish 专业引擎", when {
             aiEngine == "pikafish" -> "✓ 当前使用 · 首次对弈会下载约 50 MB 棋力网络"
             pikafishAvailable -> "ARM64 原生引擎 · 首次对弈需下载约 50 MB 棋力网络"
-            else -> "当前安装包未包含 ARM64 引擎，请使用 GitHub Actions 构建版本"
+            else -> if (Build.VERSION.SDK_INT < 29) "Pikafish 需要 Android 10 或更高版本" else "当前安装包未包含 ARM64 引擎，请使用 GitHub Actions 构建版本"
         }) {
             if (pikafishAvailable) selectAiEngine("pikafish")
             else AlertDialog.Builder(this)
@@ -1002,7 +1003,7 @@ class MainActivity : Activity() {
 
     private fun isPikafishAvailable(): Boolean {
         val executable = File(applicationInfo.nativeLibraryDir, "libpikafish.so")
-        return executable.isFile && executable.canExecute()
+        return Build.VERSION.SDK_INT >= 29 && executable.isFile && executable.canExecute()
     }
 
     private fun selectAiEngine(engine: String) {
