@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.RectF
-import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -89,8 +88,16 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
             return
         }
         try {
-            val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 ?: throw IllegalArgumentException("无法读取图片")
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("图片尺寸无效")
+            val sample = min(bounds.outWidth, bounds.outHeight)
+            var sampleSize = 1
+            while (sample / sampleSize > 2048) sampleSize *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: throw IllegalArgumentException("无法解码图片")
             val side = min(decoded.width, decoded.height)
             val x = (decoded.width - side) / 2
             val y = (decoded.height - side) / 2
