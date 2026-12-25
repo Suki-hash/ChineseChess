@@ -63,7 +63,7 @@ internal class PikafishEngine(context: Context) {
                 throw IOException("Pikafish 未能完成就绪握手")
             }
 
-            send("position fen ${position.toPikafishFen()}")
+            send("position ${position.toPikafishPositionCommand()}")
             send("go movetime $moveTime")
             onStatus("Pikafish 正在思考…")
 
