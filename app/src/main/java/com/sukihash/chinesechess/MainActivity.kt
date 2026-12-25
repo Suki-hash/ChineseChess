@@ -165,21 +165,6 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(6), dp(12), dp(8))
                 setBackgroundColor(Color.argb(245, 250, 252, 249))
                 addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
-                addView(navItem("对局", "♟", false) {
-                    if (gamePage.visibility != View.VISIBLE) {
-                        if (mode != "局域网") {
-                            gameEpoch++
-                            stopPondering()
-                            game.reset()
-                            board.localSide = if (mode == "同机双人") 0 else 1
-                            board.isEnabled = true
-                            board.invalidate()
-                            updateStatus()
-                        }
-                        showGamePage()
-                        startPondering()
-                    }
-                }, LinearLayout.LayoutParams(0, dp(54), 1f))
                 addView(navItem("设置", "⚙", false) {
                     startActivity(android.content.Intent(this@MainActivity, SettingsActivity::class.java))
                 }, LinearLayout.LayoutParams(0, dp(54), 1f))
@@ -426,7 +411,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(6))
         }
-        val backButton = actionButton("‹", false) { showHomePage() }.apply {
+        val backButton = actionButton("‹", false) { confirmExitGame() }.apply {
             textSize = 28f
             setPadding(0, 0, 0, dp(3))
         }
@@ -445,7 +430,6 @@ class MainActivity : Activity() {
         info.addView(modeInfo)
         info.addView(status)
         header.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(actionButton("菜单", false) { showHomePage() }, LinearLayout.LayoutParams(dp(62), dp(38)))
         gamePage.addView(header, LinearLayout.LayoutParams(-1, -2))
 
         gameBody = LinearLayout(this).apply {
@@ -527,6 +511,24 @@ class MainActivity : Activity() {
             }
         }
         restartButton = actionButton("重新开始", false) {
+            AlertDialog.Builder(this)
+                .setTitle("重新开始对局？")
+                .setMessage(if (mode == "局域网") "重新开始会断开当前联机房间，并重置棋局。" else "当前棋局进度将被清除，确定重新开始吗？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("重新开始") { _, _ -> restartGame() }
+                .show()
+        }
+        gameSidePanel.addView(undoButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
+        gameSidePanel.addView(restartButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
+        gameBody.addView(gameSidePanel, LinearLayout.LayoutParams(-1, dp(52)))
+        gamePage.addView(gameBody, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun restartGame() {
             gameEpoch++
             stopPondering()
             if (mode == "局域网") {
@@ -547,18 +549,28 @@ class MainActivity : Activity() {
                 updateStatus()
                 startPondering()
             }
-        }
-        gameSidePanel.addView(undoButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3); marginEnd = dp(3)
-        })
-        gameSidePanel.addView(restartButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3); marginEnd = dp(3)
-        })
-        gameSidePanel.addView(actionButton("返回主页", false) { showHomePage() }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-            marginStart = dp(3); marginEnd = dp(3)
-        })
-        gameBody.addView(gameSidePanel, LinearLayout.LayoutParams(-1, dp(52)))
-        gamePage.addView(gameBody, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun confirmExitGame() {
+        AlertDialog.Builder(this)
+            .setTitle("退出当前对局？")
+            .setMessage(if (mode == "局域网") "退出将断开当前联机连接。" else "返回主页不会删除已保存的设置。")
+            .setNegativeButton("继续对局", null)
+            .setPositiveButton("退出对局") { _, _ ->
+                if (mode == "局域网") {
+                    lan.disconnect()
+                    lanRoleChosen = false
+                    board.localSide = 1
+                    board.isEnabled = false
+                    awaitingUndoReply = false
+                    homeStatus.text = "联机已结束"
+                    updateModeUi()
+                }
+                gameEpoch++
+                stopPondering()
+                showHomePage()
+            }
+            .show()
     }
 
     private fun showHomePage() {
