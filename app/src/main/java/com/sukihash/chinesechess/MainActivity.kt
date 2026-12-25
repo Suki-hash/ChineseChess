@@ -71,7 +71,8 @@ class MainActivity : Activity() {
         ChessTheme("晴空", Color.rgb(237,245,253), Color.rgb(255,255,255), Color.rgb(55,119,185), Color.rgb(108,126,145), Color.rgb(38,55,75), Color.rgb(241,222,181), Color.rgb(214,183,139), Color.rgb(91,91,107), Color.rgb(117,116,135), Color.rgb(255,251,235), Color.rgb(222,203,171), Color.rgb(133,117,92), Color.rgb(47,133,190)),
         ChessTheme("薰衣草", Color.rgb(246,241,251), Color.rgb(255,255,255), Color.rgb(130,98,174), Color.rgb(130,119,143), Color.rgb(57,48,69), Color.rgb(239,220,185), Color.rgb(211,181,157), Color.rgb(104,79,111), Color.rgb(133,103,137), Color.rgb(255,249,238), Color.rgb(222,199,181), Color.rgb(133,105,111), Color.rgb(126,99,177)),
         ChessTheme("暖橙", Color.rgb(252,242,232), Color.rgb(255,255,255), Color.rgb(204,111,57), Color.rgb(145,119,103), Color.rgb(67,48,37), Color.rgb(249,220,175), Color.rgb(225,178,125), Color.rgb(119,73,47), Color.rgb(157,95,57), Color.rgb(255,249,232), Color.rgb(227,194,151), Color.rgb(147,101,64), Color.rgb(196,111,57)),
-        ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
+        ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142)),
+        ChessTheme("圣诞", Color.rgb(20,48,39), Color.rgb(31,68,55), Color.rgb(190,70,60), Color.rgb(164,190,173), Color.rgb(247,241,222), Color.rgb(248,225,184), Color.rgb(224,184,126), Color.rgb(72,91,64), Color.rgb(190,151,82), Color.rgb(255,250,232), Color.rgb(222,192,143), Color.rgb(145,100,58), Color.rgb(53,151,111))
     )
 
     private val lan = LanManager({ m -> main.post {
@@ -643,13 +644,15 @@ class MainActivity : Activity() {
         val t = themes[selectedTheme]
         window.statusBarColor = t.bg
         window.navigationBarColor = t.bg
-        window.decorView.systemUiVisibility = if (selectedTheme == 5) 0 else
+        window.decorView.systemUiVisibility = if (selectedTheme == 5 || selectedTheme == 6) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         root.setBackgroundColor(t.bg)
         homeContent.setBackgroundColor(t.bg)
         gamePage.setBackgroundColor(t.bg)
         homeTitle.setTextColor(t.text)
+        subtitle.text = if (selectedTheme == 6) "MERRY CHRISTMAS  ·  CHINESE CHESS" else "CHINESE CHESS  ·  STRATEGY"
         subtitle.setTextColor(t.muted)
+        headerMark.text = if (selectedTheme == 6) "✦" else "♟"
         headerMark.setTextColor(t.accent)
         modeRow.background = rounded(t.panel, 13)
         difficultyRow.background = rounded(t.panel, 11)
