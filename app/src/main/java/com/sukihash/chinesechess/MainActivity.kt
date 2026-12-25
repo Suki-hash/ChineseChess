@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var christmasBanner: LinearLayout
     private lateinit var snowToggle: CheckBox
     private lateinit var snowOverlay: ChristmasSnowView
+    private lateinit var christmasDecor: ChristmasDecorView
     private lateinit var modeRow: LinearLayout
     private lateinit var difficultyRow: LinearLayout
     private lateinit var themeRow: LinearLayout
@@ -140,6 +141,12 @@ class MainActivity : Activity() {
         buildGamePage()
         root = FrameLayout(this).apply {
             setBackgroundColor(themes[selectedTheme].bg)
+            christmasDecor = ChristmasDecorView(this@MainActivity).apply {
+                visibility = View.GONE
+                isClickable = false
+                isFocusable = false
+            }
+            addView(christmasDecor, FrameLayout.LayoutParams(-1, -1))
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
             snowOverlay = ChristmasSnowView(this@MainActivity).apply {
@@ -194,7 +201,10 @@ class MainActivity : Activity() {
                 intArrayOf(Color.rgb(37, 91, 66), Color.rgb(22, 61, 48))
             ).apply { cornerRadius = dp(16).toFloat() }
         }
-        christmasBanner.addView(label("🎄  MERRY CHRISTMAS  ✦  2026", 13f, Color.rgb(255, 226, 170), true))
+        christmasBanner.addView(label("✦  🎄  ✦  MERRY CHRISTMAS  ✦  🎄  ✦", 13f, Color.rgb(255, 226, 170), true))
+        christmasBanner.addView(label("🔔     🎁     ⭐     🎁     🔔", 21f, Color.rgb(255, 238, 202), true).apply {
+            setPadding(0, dp(5), 0, dp(3))
+        })
         christmasBanner.addView(label("愿每一局都有好棋，也有好心情", 11f, Color.rgb(238, 244, 225), false).apply {
             setPadding(0, dp(5), 0, 0)
         })
@@ -507,12 +517,14 @@ class MainActivity : Activity() {
     private fun showHomePage() {
         homePage.visibility = View.VISIBLE
         gamePage.visibility = View.GONE
+        if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         applyTheme()
     }
 
     private fun showGamePage() {
         homePage.visibility = View.GONE
         gamePage.visibility = View.VISIBLE
+        if (::christmasDecor.isInitialized) christmasDecor.visibility = View.GONE
         applyAdaptiveLayout()
         applyTheme()
         board.invalidate()
@@ -700,6 +712,7 @@ class MainActivity : Activity() {
         gamePage.setBackgroundColor(t.bg)
         homeTitle.setTextColor(t.text)
         christmasBanner.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
+        christmasDecor.visibility = if (selectedTheme == 6 && homePage.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         snowToggle.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         snowToggle.setTextColor(t.text)
         snowOverlay.visibility = if (selectedTheme == 6 && snowEnabled) View.VISIBLE else View.GONE
@@ -837,6 +850,75 @@ class MainActivity : Activity() {
             showHomePage()
         } else {
             super.onBackPressed()
+        }
+    }
+
+    private class ChristmasDecorView(context: android.content.Context) : View(context) {
+        private val treePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(8, 34, 27)
+            alpha = 34
+            style = Paint.Style.FILL
+        }
+        private val trunkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(105, 65, 39)
+            alpha = 42
+            style = Paint.Style.FILL
+        }
+        private val wirePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 224, 165)
+            alpha = 70
+            strokeWidth = 1.5f
+            style = Paint.Style.STROKE
+        }
+        private val bulbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val bulbColors = intArrayOf(
+            Color.rgb(220, 75, 65), Color.rgb(255, 213, 115),
+            Color.rgb(100, 184, 132), Color.rgb(230, 232, 210)
+        )
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (width == 0 || height == 0) return
+            val d = resources.displayMetrics.density
+            fun tree(cx: Float, base: Float, scale: Float) {
+                val path = android.graphics.Path()
+                val levels = arrayOf(floatArrayOf(54f, 34f), floatArrayOf(39f, 27f), floatArrayOf(24f, 19f))
+                levels.forEach { level ->
+                    val y = level[0] * scale * d
+                    val half = level[1] * scale * d
+                    path.reset()
+                    path.moveTo(cx, base - y - 24f * scale * d)
+                    path.lineTo(cx - half, base - y + 15f * scale * d)
+                    path.lineTo(cx + half, base - y + 15f * scale * d)
+                    path.close()
+                    canvas.drawPath(path, treePaint)
+                }
+                canvas.drawRect(cx - 4f * scale * d, base - 13f * scale * d,
+                    cx + 4f * scale * d, base + 2f * scale * d, trunkPaint)
+                val star = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(230, 190, 105)
+                    alpha = 65
+                    textSize = 13f * scale * d
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText("✦", cx, base - 76f * scale * d, star)
+            }
+            tree(30f * d, height - 12f * d, 1f)
+            tree(width - 28f * d, height - 8f * d, 1.18f)
+
+            val garland = android.graphics.Path().apply {
+                moveTo(0f, 14f * d)
+                cubicTo(width * .28f, 42f * d, width * .68f, -8f * d, width.toFloat(), 24f * d)
+            }
+            canvas.drawPath(garland, wirePaint)
+            val points = floatArrayOf(.08f, .19f, .31f, .43f, .56f, .68f, .81f, .93f)
+            points.forEachIndexed { index, fraction ->
+                val x = width * fraction
+                val y = (18f + 10f * kotlin.math.sin(fraction * Math.PI * 2)).toFloat() * d
+                bulbPaint.color = bulbColors[index % bulbColors.size]
+                bulbPaint.alpha = 95
+                canvas.drawCircle(x, y, 2.7f * d, bulbPaint)
+            }
         }
     }
 
