@@ -607,6 +607,7 @@ class MainActivity : Activity() {
 
     private fun showHomePage() {
         homePage.visibility = View.VISIBLE
+        if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
         if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.VISIBLE
         gamePage.visibility = View.GONE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
@@ -773,6 +774,7 @@ class MainActivity : Activity() {
 
     private fun showGamePage() {
         homePage.visibility = View.GONE
+        if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
         if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.GONE
         gamePage.visibility = View.VISIBLE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = View.GONE
