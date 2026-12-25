@@ -107,22 +107,23 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
     // Board imports are copied into app-private storage. Decode those files directly rather
     // than routing a file:// URI back through ContentResolver, which varies across providers/devices.
+    fun validateBoardImageFile(file: java.io.File) {
+        if (!file.isFile || file.length() <= 0L) {
+            throw IllegalArgumentException("棋盘图片文件不存在或为空")
+        }
+        val decoded = decodeSquareBitmap(file)
+            ?: throw IllegalArgumentException("无法识别图片格式、图片已损坏或当前设备不支持该格式")
+        decoded.recycle()
+    }
+
     fun setBoardImageFile(file: java.io.File?) {
         if (file == null) {
             clearBoardImage()
             return
         }
-        if (!file.isFile || file.length() <= 0L) {
-            throw IllegalArgumentException("棋盘图片文件不存在或为空")
-        }
         try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalArgumentException("无法识别图片格式或图片已损坏")
-            }
             val decoded = decodeSquareBitmap(file)
-                ?: throw IllegalArgumentException("图片解码失败")
+                ?: throw IllegalArgumentException("无法解码棋盘图片")
             replaceBoardBitmap(decoded)
         } catch (e: Exception) {
             android.util.Log.e("BoardView", "Unable to load board image file: ${file.absolutePath}", e)
