@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.CheckBox
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -91,10 +92,70 @@ class SettingsActivity : Activity() {
                 .setMessage("权限管理将在后续接入系统授权状态。").setPositiveButton("确定", null).show()
         })
         content.addView(gameCard)
+
+        val navigationCard = card()
+        navigationCard.addView(section("导航栏"))
+        val floatingEnabled = prefs.getBoolean("floating_bottom_bar", true)
+        val floatingToggle = CheckBox(this).apply {
+            text = "使用悬浮式底栏"
+            textSize = 14f
+            setTextColor(ink)
+            isChecked = floatingEnabled
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(75, 139, 108))
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("floating_bottom_bar", checked).apply()
+                recreate()
+            }
+        }
+        navigationCard.addView(floatingToggle)
+        navigationCard.addView(description("开启后，底栏以圆角悬浮胶囊显示；关闭后使用普通全宽底栏。"))
+        content.addView(navigationCard)
+
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val navHost = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(if (floatingEnabled) dp(28) else 0, dp(4), if (floatingEnabled) dp(28) else 0, dp(8))
+        }
+        val navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(if (floatingEnabled) 30 else 0).toFloat()
+                if (floatingEnabled) setStroke(dp(1), Color.rgb(214, 226, 218))
+            }
+            elevation = if (floatingEnabled) dp(9).toFloat() else 0f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        navBar.addView(navItem("首页", "⌂", false) { finish() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        navBar.addView(navItem("设置", "⚙", true) { }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        navHost.addView(navBar, LinearLayout.LayoutParams(-1, dp(58)))
+        root.addView(navHost, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
+
+    private fun navItem(title: String, glyph: String, selected: Boolean, action: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            addView(TextView(this@SettingsActivity).apply {
+                text = glyph
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118))
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = title
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118))
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            })
+            setOnClickListener { action() }
+        }
 
     private fun section(value: String) = TextView(this).apply {
         text = value
