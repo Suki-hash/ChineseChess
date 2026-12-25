@@ -26,6 +26,7 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var top = 0f
     private var pulse = 0.5f
     private var thinking = false
+    private var hintMove: Move? = null
     private var animatingMove: Move? = null
     private var movingPiece: Piece? = null
     private var moveProgress = 1f
@@ -56,6 +57,11 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         moveProgress = 0f
         effectProgress = 0f
         moveAnimator.start()
+        invalidate()
+    }
+
+    fun setHintMove(move: Move?) {
+        hintMove = move
         invalidate()
     }
 
@@ -319,6 +325,26 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
             lastPaint.strokeWidth = cell * .035f
             canvas.drawCircle(left + m.fc * cell, top + m.fr * cell, cell * (.43f + pulse * .025f), lastPaint)
             canvas.drawCircle(left + m.tc * cell, top + m.tr * cell, cell * (.43f + pulse * .025f), lastPaint)
+        }
+
+        hintMove?.let { move ->
+            val fromX = left + move.fc * cell
+            val fromY = top + move.fr * cell
+            val toX = left + move.tc * cell
+            val toY = top + move.tr * cell
+            val hintStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(225, 38, 145, 112)
+                style = Paint.Style.STROKE
+                strokeWidth = cell * .075f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawLine(fromX, fromY, toX, toY, hintStroke)
+            canvas.drawCircle(fromX, fromY, cell * .34f, hintStroke)
+            canvas.drawCircle(toX, toY, cell * .39f, hintStroke)
+            canvas.drawCircle(toX, toY, cell * .10f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(230, 38, 145, 112)
+                style = Paint.Style.FILL
+            })
         }
 
         game.selected?.let { (r, c) ->
