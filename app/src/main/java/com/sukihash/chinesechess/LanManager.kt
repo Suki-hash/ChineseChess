@@ -292,7 +292,6 @@ class LanManager(
             writer = out
             connected = true
             localClosing = false
-            advertising = false
             Log.i(logTag, "handshake complete peer=${peer.inetAddress.hostAddress}:${peer.port}")
             onStatus("局域网已连接")
             io.execute { listen(peer, input) }
@@ -303,15 +302,9 @@ class LanManager(
     }
 
     private fun requestSnapshot(): Pair<List<Move>, Long> {
-        val latch = CountDownLatch(1)
-        var result: Pair<List<Move>, Long>? = null
-        io.execute {
-            try { result = snapshotProvider() } catch (e: Exception) {
-                Log.e(logTag, "snapshot provider failed", e)
-            } finally { latch.countDown() }
-        }
-        if (!latch.await(5, TimeUnit.SECONDS)) throw IllegalStateException("读取当前棋局超时")
-        return result ?: throw IllegalStateException("无法读取当前棋局")
+        val snapshot = snapshotProvider()
+        if (snapshot.first.size > 4096) throw IllegalStateException("棋局记录超过同步上限")
+        return snapshot
     }
 
     private fun decodeSnapshot(line: String): Pair<List<Move>, Long>? {
