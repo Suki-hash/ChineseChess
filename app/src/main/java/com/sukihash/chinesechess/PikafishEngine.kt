@@ -131,7 +131,7 @@ internal class PikafishEngine(context: Context) {
                     }
                 }
             }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (temporary.length() != NETWORK_SIZE || actualHash != NETWORK_SHA256) {
                 throw IOException("棋力网络校验失败，已拒绝加载")
             }
@@ -245,7 +245,7 @@ internal class PikafishEngine(context: Context) {
                 digest.update(buffer, 0, count)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private companion object {
