@@ -153,8 +153,8 @@ class MainActivity : Activity() {
                 val analysisPosition = game.copyForAnalysis()
                 val searchLevel = aiDifficulty
                 Thread {
-                    val ai = predictedReply ?: try {
-                        analysisPosition.chooseAiMove(searchLevel)
+                    val ai = try {
+                        analysisPosition.chooseAiMove(searchLevel, preferredMove = predictedReply)
                     } catch (e: Exception) {
                         Log.e("XiangqiAI", "AI search failed", e)
                         null
