@@ -791,9 +791,14 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
-            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             when (requestCode) {
                 4102 -> {
+                    // Persistable access is provider-dependent; keep the immediate preview usable even if it is refused.
+                    try {
+                        contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (permissionError: SecurityException) {
+                        Log.w("Wallpaper", "Provider did not grant persistent access", permissionError)
+                    }
                     getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("wallpaper_uri", uri.toString()).apply()
                     applyWallpaper()
                 }
