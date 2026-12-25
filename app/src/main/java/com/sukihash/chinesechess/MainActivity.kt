@@ -952,15 +952,6 @@ class MainActivity : Activity() {
         board.invalidate()
     }
 
-    @Deprecated("Deprecated in Android 13, retained for API 23 compatibility")
-    override fun onBackPressed() {
-        if (::gamePage.isInitialized && gamePage.visibility == View.VISIBLE) {
-            showHomePage()
-        } else {
-            super.onBackPressed()
-        }
-    }
-
     private class ChristmasDecorView(context: android.content.Context) : View(context) {
         private val treePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(8, 34, 27)
