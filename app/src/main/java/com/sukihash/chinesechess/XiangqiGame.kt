@@ -265,8 +265,8 @@ class XiangqiGame {
         if (moves.isEmpty()) return null
         if (level == 6) return chooseParallelAiMove(moves, timeBudgetMs ?: 2_000L, preferredMove)
         if (level == 1) {
-            val ranked = moves.sortedByDescending { moveOrder(it) }.take(10)
-            return ranked.random()
+            val ranked = orderMoves(moves)
+            return (if (inCheck(-1)) ranked else ranked.take(10)).random()
         }
 
         val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 6 }
@@ -274,7 +274,10 @@ class XiangqiGame {
         val timeLimitMs = when (level) { 2 -> 400L; 3 -> 800L; 4 -> 1400L; else -> 2200L }
         val deadline = System.nanoTime() + (timeBudgetMs ?: timeLimitMs) * 1_000_000L
         val context = SearchContext(deadline, calculateSearchHash(-1))
-        val ordered = orderMoves(moves).take(width)
+        val rankedMoves = orderMoves(moves)
+        // If the AI is in check, every legal move is an evasion. Do not let
+        // the root width limit discard a potentially critical defense.
+        val ordered = if (inCheck(-1)) rankedMoves else rankedMoves.take(width)
         var bestMove: Move = ordered.firstOrNull() ?: moves.first()
 
         for (depth in 1..maxDepth) {
