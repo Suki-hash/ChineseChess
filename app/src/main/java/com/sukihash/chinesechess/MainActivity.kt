@@ -149,14 +149,20 @@ class MainActivity : Activity() {
         main.post { showUndoRequest() }
     }, { accepted -> main.post {
         awaitingUndoReply = false
-        if (accepted && game.undoLast()) {
-            board.invalidate()
-            status.text = "对方同意悔棋"
+        if (accepted) {
+            if (game.undoLast()) {
+                board.invalidate()
+                status.text = "对方同意悔棋"
+                board.isEnabled = true
+            } else {
+                board.isEnabled = false
+                lan.failSynchronization("悔棋状态不一致，已停止对局，请重新连接")
+            }
         } else {
-            status.text = if (accepted) "悔棋失败：没有可撤销的步数" else "对方拒绝了悔棋"
+            status.text = "对方拒绝了悔棋"
+            board.isEnabled = lan.isConnected()
         }
         undoButton.isEnabled = true
-        board.isEnabled = true
     } }, { room -> main.post { addRoomItem(room) } }, {
         val latch = CountDownLatch(1)
         var snapshot: Pair<List<Move>, Long>? = null
@@ -1487,26 +1493,37 @@ class MainActivity : Activity() {
     }
 
     private fun showUndoRequest() {
+        board.isEnabled = false
         AlertDialog.Builder(this)
             .setTitle("悔棋申请")
             .setMessage("对方请求撤销上一手棋，是否同意？")
             .setPositiveButton("同意") { _, _ ->
-                val ok = game.undoLast()
-                lan.respondUndo(ok)
-                board.isEnabled = true
-                if (ok) {
-                    board.invalidate()
-                    status.text = "已同意悔棋"
+                if (!game.canUndo) {
+                    lan.respondUndo(false)
+                    status.text = "当前没有可撤销的步骤"
+                    board.isEnabled = lan.isConnected()
+                } else if (lan.respondUndo(true)) {
+                    if (game.undoLast()) {
+                        board.invalidate()
+                        status.text = "已同意悔棋"
+                        board.isEnabled = true
+                    } else {
+                        board.isEnabled = false
+                        lan.failSynchronization("悔棋执行失败，已停止对局，请重新连接")
+                    }
+                } else {
+                    board.isEnabled = false
+                    lan.failSynchronization("悔棋回应发送失败，已停止对局，请重新连接")
                 }
             }
             .setNegativeButton("拒绝") { _, _ ->
                 lan.respondUndo(false)
-                board.isEnabled = true
+                board.isEnabled = lan.isConnected()
                 status.text = "已拒绝悔棋申请"
             }
             .setOnCancelListener {
                 lan.respondUndo(false)
-                board.isEnabled = true
+                board.isEnabled = lan.isConnected()
             }
             .show()
     }
