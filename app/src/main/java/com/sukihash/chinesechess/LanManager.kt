@@ -12,11 +12,12 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 
-data class LanRoom(val name: String, val ip: String, val port: Int)
+data class LanRoom(val name: String, val ip: String, val port: Int, val code: String = "")
 
 class LanManager(
     private val onMove: (Move) -> Unit,
@@ -37,6 +38,7 @@ class LanManager(
     @Volatile private var localClosing = false
     private val writeLock = Any()
     private val logTag = "XiangqiLAN"
+    private val random = SecureRandom()
 
     /**
      * Start a room on an OS-assigned ephemeral TCP port.
@@ -54,11 +56,12 @@ class LanManager(
                 ss.reuseAddress = true
                 ss.bind(InetSocketAddress(0))
                 val actualPort = ss.localPort
+                val roomCode = (100000 + random.nextInt(900000)).toString()
                 server = ss
                 advertising = true
-                io.execute { advertiseRoom(actualPort) }
-                Log.i(logTag, "room listening on dynamically assigned port=$actualPort")
-                onStatus("等待对手连接 · 房间端口 $actualPort")
+                io.execute { advertiseRoom(actualPort, roomCode) }
+                Log.i(logTag, "room listening on dynamically assigned port=$actualPort code=$roomCode")
+                onStatus("等待对手连接 · 房间码 $roomCode · 端口 $actualPort")
                 val peer = ss.accept()
                 Log.i(logTag, "host accepted ${peer.inetAddress.hostAddress}:${peer.port}")
                 advertising = false
@@ -75,8 +78,8 @@ class LanManager(
         }
     }
 
-    private fun advertiseRoom(port: Int) {
-        val payload = "XQ_ROOM|1|$port|中国象棋".toByteArray(StandardCharsets.UTF_8)
+    private fun advertiseRoom(port: Int, code: String) {
+        val payload = "XQ_ROOM|2|$port|$code|中国象棋".toByteArray(StandardCharsets.UTF_8)
         while (advertising && !connected) {
             try {
                 DatagramSocket().use { ds ->
@@ -122,12 +125,14 @@ class LanManager(
                             ds.receive(packet)
                             val message = String(packet.data, packet.offset, packet.length, StandardCharsets.UTF_8)
                             val parts = message.split("|")
-                            if (parts.size >= 4 && parts[0] == "XQ_ROOM" && parts[1] == "1") {
+                            if (parts.size >= 4 && parts[0] == "XQ_ROOM" && parts[1] in setOf("1", "2")) {
                                 val port = parts[2].toIntOrNull() ?: continue
                                 if (port !in 1..65535) continue
                                 val ip = packet.address.hostAddress ?: continue
+                                val code = if (parts[1] == "2" && parts.size >= 5) parts[3] else ""
+                                val name = if (parts[1] == "2" && parts.size >= 5) parts[4] else parts[3]
                                 val key = "$ip:$port"
-                                val room = LanRoom(parts[3], ip, port)
+                                val room = LanRoom(name, ip, port, code)
                                 if (discovered.add(key)) {
                                     found[key] = room
                                     onRoomFound(room)
@@ -150,6 +155,11 @@ class LanManager(
     fun stopSearch() { searching = false }
 
     fun connect(ip: String, port: Int = 39876) {
+        val entered = ip.trim()
+        if (entered.matches(Regex("\\d{6}"))) {
+            connectRoomCode(entered)
+            return
+        }
         closeConnection()
         localClosing = false
         Log.i(logTag, "connect requested address=$ip port=$port")
@@ -179,6 +189,59 @@ class LanManager(
                 establish(peer)
             } catch (e: Exception) {
                 onStatus("连接失败：${e.message ?: "请检查 IP、端口和网络"}")
+            }
+        }
+    }
+
+    /**
+     * Resolve a six-digit room code from LAN advertisements, then connect to its TCP endpoint.
+     * Codes are short discovery aliases, not internet-wide account identifiers.
+     */
+    fun connectRoomCode(code: String) {
+        val normalized = code.trim()
+        if (!normalized.matches(Regex("\\d{6}"))) {
+            onStatus("房间码应为 6 位数字")
+            return
+        }
+        closeConnection()
+        localClosing = false
+        onStatus("正在查找房间码 $normalized…")
+        io.execute {
+            var match: LanRoom? = null
+            try {
+                DatagramSocket(null).use { ds ->
+                    ds.reuseAddress = true
+                    ds.broadcast = true
+                    ds.bind(InetSocketAddress(discoveryPort))
+                    ds.soTimeout = 700
+                    val endAt = System.currentTimeMillis() + 8000
+                    val buffer = ByteArray(1024)
+                    while (System.currentTimeMillis() < endAt && match == null) {
+                        try {
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            ds.receive(packet)
+                            val message = String(packet.data, packet.offset, packet.length, StandardCharsets.UTF_8)
+                            val parts = message.split("|")
+                            if (parts.size >= 5 && parts[0] == "XQ_ROOM" && parts[1] == "2" && parts[3] == normalized) {
+                                val port = parts[2].toIntOrNull() ?: continue
+                                if (port !in 1..65535) continue
+                                val ip = packet.address.hostAddress ?: continue
+                                match = LanRoom(parts[4], ip, port, normalized)
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                            // Continue until the lookup window expires.
+                        }
+                    }
+                }
+                val room = match
+                if (room == null) {
+                    onStatus("未找到房间码 $normalized，请确认双方在同一局域网且房间仍开放")
+                } else {
+                    onStatus("已找到房间，正在连接…")
+                    connect(room.ip, room.port)
+                }
+            } catch (e: Exception) {
+                onStatus("查找房间失败：${e.message ?: "无法监听局域网广播"}")
             }
         }
     }
