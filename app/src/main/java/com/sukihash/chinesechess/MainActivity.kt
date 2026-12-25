@@ -2,6 +2,7 @@ package com.sukihash.chinesechess
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +13,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
@@ -25,27 +28,32 @@ private data class ChessTheme(
 
 class MainActivity : Activity() {
     private val game = XiangqiGame()
-    private lateinit var status: TextView
+    private lateinit var root: FrameLayout
+    private lateinit var homePage: ScrollView
+    private lateinit var homeContent: LinearLayout
+    private lateinit var gamePage: LinearLayout
+    private lateinit var gameBody: LinearLayout
+    private lateinit var gameSidePanel: LinearLayout
+    private lateinit var boardFrame: LinearLayout
     private lateinit var board: BoardView
-    private lateinit var ip: EditText
+    private lateinit var status: TextView
     private lateinit var modeInfo: TextView
+    private lateinit var homeStatus: TextView
+    private lateinit var homeTitle: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var headerMark: TextView
     private lateinit var modeRow: LinearLayout
     private lateinit var difficultyRow: LinearLayout
     private lateinit var themeRow: LinearLayout
     private lateinit var lanPanel: LinearLayout
-    private lateinit var lanHeader: LinearLayout
     private lateinit var lanContent: LinearLayout
     private lateinit var roomList: LinearLayout
     private lateinit var lanToggle: TextView
-    private var lanCollapsed = true
-    private lateinit var title: TextView
-    private lateinit var subtitle: TextView
-    private lateinit var headerMark: TextView
-    private lateinit var statusCard: LinearLayout
-    private lateinit var boardFrame: LinearLayout
-    private lateinit var root: LinearLayout
-    private lateinit var bottomLabel: TextView
+    private lateinit var ip: EditText
     private lateinit var undoButton: Button
+    private lateinit var restartButton: Button
+    private lateinit var startButton: Button
+    private var lanCollapsed = true
     private var awaitingUndoReply = false
     private var aiThinking = false
     private var gameEpoch = 0L
@@ -55,8 +63,8 @@ class MainActivity : Activity() {
     private var lanRoleChosen = false
     private var aiDifficulty = 2
     private var selectedTheme = 0
-    private val main = Handler(Looper.getMainLooper())
     private var mode = "人机"
+    private val main = Handler(Looper.getMainLooper())
     private val themes = listOf(
         ChessTheme("奶油", Color.rgb(250,247,239), Color.rgb(255,255,255), Color.rgb(190,125,65), Color.rgb(119,119,112), Color.rgb(48,51,48), Color.rgb(248,225,184), Color.rgb(224,184,126), Color.rgb(112,75,43), Color.rgb(151,104,62), Color.rgb(255,250,232), Color.rgb(222,192,143), Color.rgb(145,100,58), Color.rgb(53,151,111)),
         ChessTheme("青绿", Color.rgb(235,246,240), Color.rgb(255,255,255), Color.rgb(42,133,103), Color.rgb(104,128,116), Color.rgb(35,57,48), Color.rgb(229,224,177), Color.rgb(193,205,145), Color.rgb(75,103,69), Color.rgb(103,130,79), Color.rgb(255,249,222), Color.rgb(218,207,153), Color.rgb(130,119,76), Color.rgb(42,145,104)),
@@ -65,6 +73,7 @@ class MainActivity : Activity() {
         ChessTheme("暖橙", Color.rgb(252,242,232), Color.rgb(255,255,255), Color.rgb(204,111,57), Color.rgb(145,119,103), Color.rgb(67,48,37), Color.rgb(249,220,175), Color.rgb(225,178,125), Color.rgb(119,73,47), Color.rgb(157,95,57), Color.rgb(255,249,232), Color.rgb(227,194,151), Color.rgb(147,101,64), Color.rgb(196,111,57)),
         ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142))
     )
+
     private val lan = LanManager({ m -> main.post {
         try {
             if (mode != "局域网") {
@@ -88,13 +97,17 @@ class MainActivity : Activity() {
         Log.i("XiangqiLAN", "status: $s")
         status.text = s
         when {
-            s == "局域网已连接" -> board.isEnabled = true
+            s == "局域网已连接" -> {
+                board.isEnabled = true
+                homeStatus.text = "局域网已连接，可以开始对局"
+            }
             s.startsWith("等待对手连接") || s.startsWith("正在连接") -> board.isEnabled = false
             s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") || s.contains("关闭连接") -> {
                 awaitingUndoReply = false
                 board.isEnabled = false
                 undoButton.isEnabled = true
-                if (mode == "局域网") modeInfo.text = "局域网联机  ·  连接已断开"
+                if (mode == "局域网") modeInfo.text = "局域网联机 · 连接已断开"
+                homeStatus.text = s
             }
         }
     } }, {
@@ -113,30 +126,229 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply {
+        buildHomePage()
+        buildGamePage()
+        root = FrameLayout(this).apply {
+            setBackgroundColor(themes[selectedTheme].bg)
+            addView(homePage, FrameLayout.LayoutParams(-1, -1))
+            addView(gamePage, FrameLayout.LayoutParams(-1, -1))
+        }
+        setContentView(root)
+        showHomePage()
+        applyAdaptiveLayout()
+        applyTheme()
+        updateModeUi()
+        updateDifficultyUi()
+    }
+
+    private fun buildHomePage() {
+        homeContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(8))
+            setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        homePage = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(homeContent, ScrollView.LayoutParams(-1, -2))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        title = label("中国象棋", 25f, Color.BLACK, true)
-        subtitle = label("CHINESE CHESS  ·  STRATEGY", 10f, Color.GRAY, false).apply { letterSpacing = .1f }
-        titleBox.addView(title); titleBox.addView(subtitle)
-        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        headerMark = label("♟", 27f, Color.BLACK, true)
-        header.addView(headerMark)
-        root.addView(header)
-
-        statusCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+        homeTitle = label("中国象棋", 30f, Color.BLACK, true).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+        subtitle = label("CHINESE CHESS  ·  STRATEGY", 10f, Color.GRAY, false).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            letterSpacing = .12f
         }
-        modeInfo = label("人机对弈 · 你执红方", 11f, Color.GRAY, true)
-        status = label("红方先行", 17f, Color.BLACK, true)
-        statusCard.addView(modeInfo); statusCard.addView(status)
-        root.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        titleBox.addView(homeTitle)
+        titleBox.addView(subtitle)
+        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+        headerMark = label("♟", 34f, Color.BLACK, true)
+        header.addView(headerMark)
+        homeContent.addView(header)
 
-        boardFrame = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(5), dp(5), dp(5)) }
+        homeContent.addView(sectionLabel("对局模式"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(28)
+            bottomMargin = dp(8)
+        })
+        modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        listOf("人机", "局域网", "同机双人").forEach { name ->
+            modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+        homeContent.addView(modeRow, LinearLayout.LayoutParams(-1, -2))
+
+        homeContent.addView(sectionLabel("AI 难度"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(22)
+            bottomMargin = dp(8)
+        })
+        difficultyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
+            difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(38), 1f))
+        }
+        homeContent.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2))
+
+        homeContent.addView(sectionLabel("棋盘主题"), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(22)
+            bottomMargin = dp(8)
+        })
+        themeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(4), dp(3), dp(4))
+        }
+        themes.forEachIndexed { index, theme ->
+            themeRow.addView(themeButton(index, theme), LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
+            })
+        }
+        homeContent.addView(themeRow, LinearLayout.LayoutParams(-1, -2))
+
+        lanPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+        val lanHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        lanHeader.addView(label("局域网连接", 14f, Color.GRAY, true), LinearLayout.LayoutParams(0, dp(38), 1f))
+        lanToggle = label("展开  ▾", 12f, Color.GRAY, true).apply {
+            setOnClickListener { setLanCollapsed(!lanCollapsed) }
+            setPadding(dp(10), 0, dp(4), 0)
+        }
+        lanHeader.addView(lanToggle)
+        lanPanel.addView(lanHeader)
+        lanContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(2))
+        }
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        searchRow.addView(actionButton("搜索局域网房间", true) {
+            roomList.removeAllViews()
+            homeStatus.text = "正在搜索局域网房间…"
+            lan.searchRooms()
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+        lanContent.addView(searchRow)
+        roomList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lanContent.addView(roomList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        ip = EditText(this).apply {
+            hint = "房主 IP 或 IP:端口"
+            setSingleLine(true)
+            textSize = 14f
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        lanContent.addView(ip, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        netRow.addView(actionButton("创建房间", false) {
+            mode = "局域网"
+            lanRoleChosen = true
+            board.localSide = 1
+            board.isEnabled = false
+            game.reset()
+            board.invalidate()
+            updateModeUi()
+            lan.host()
+            status.text = "等待对方加入 · 你执红方 · 端口 39876"
+            showGamePage()
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        netRow.addView(actionButton("手动加入", false) {
+            mode = "局域网"
+            lanRoleChosen = true
+            board.localSide = -1
+            board.isEnabled = false
+            game.reset()
+            board.invalidate()
+            updateModeUi()
+            status.text = "正在连接房间 · 你执黑方…"
+            lan.connect(ip.text.toString().trim())
+            showGamePage()
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        lanPanel.addView(lanContent)
+        homeContent.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        setLanCollapsed(true)
+
+        homeStatus = label("选择模式和难度，然后开始对局", 12f, Color.GRAY, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(4))
+        }
+        homeContent.addView(homeStatus, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        startButton = actionButton("开始对局", true) {
+            if (mode == "局域网") {
+                if (!lanRoleChosen) {
+                    homeStatus.text = "请先创建房间或加入已有房间"
+                    setLanCollapsed(false)
+                    return@actionButton
+                }
+            } else {
+                gameEpoch++
+                stopPondering()
+                game.reset()
+                board.localSide = if (mode == "同机双人") 0 else 1
+                board.isEnabled = true
+                board.invalidate()
+                updateStatus()
+            }
+            showGamePage()
+            startPondering()
+        }
+        homeContent.addView(startButton, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(12) })
+    }
+
+    private fun buildGamePage() {
+        gamePage = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(6))
+        }
+        val backButton = actionButton("‹", false) { showHomePage() }.apply {
+            textSize = 28f
+            setPadding(0, 0, 0, dp(3))
+        }
+        header.addView(backButton, LinearLayout.LayoutParams(dp(46), dp(42)))
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(4), 0)
+        }
+        modeInfo = label("人机对弈 · 你执红方", 11f, Color.GRAY, true).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        status = label("红方先行", 17f, Color.BLACK, true).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        info.addView(modeInfo)
+        info.addView(status)
+        header.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(actionButton("菜单", false) { showHomePage() }, LinearLayout.LayoutParams(dp(62), dp(38)))
+        gamePage.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        gameBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        boardFrame = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
         board = BoardView(this, game) { move ->
             if (mode == "局域网") lan.send(move)
             board.animateLastMove()
@@ -176,89 +388,21 @@ class MainActivity : Activity() {
             }
         }
         boardFrame.addView(board, LinearLayout.LayoutParams(-1, -1))
-        root.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9); bottomMargin = dp(9) })
+        gameBody.addView(boardFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        listOf("人机", "局域网", "同机双人").forEach { name ->
-            modeRow.addView(modeButton(name), LinearLayout.LayoutParams(0, dp(40), 1f))
-        }
-        root.addView(modeRow)
-
-        difficultyRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(4), dp(3), dp(4), dp(3))
-        }
-        listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
-            difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(32), 1f))
-        }
-        root.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-
-        themeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(3), dp(2), dp(3))
-        }
-        themeRow.addView(label("主题", 12f, Color.GRAY, true), LinearLayout.LayoutParams(dp(42), dp(32)))
-        themes.forEachIndexed { index, theme ->
-            themeRow.addView(themeButton(index, theme), LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2) })
-        }
-        root.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-
-        lanPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lanHeader = LinearLayout(this).apply {
+        gameSidePanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(3), dp(9), dp(3))
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(4), dp(2), dp(2))
         }
-        lanHeader.addView(label("局域网连接", 12f, Color.GRAY, true), LinearLayout.LayoutParams(0, dp(34), 1f))
-        lanToggle = label("展开  ▾", 12f, Color.GRAY, true).apply {
-            setPadding(dp(12), 0, dp(4), 0)
-            setOnClickListener { setLanCollapsed(!lanCollapsed) }
-        }
-        lanHeader.addView(lanToggle)
-        lanPanel.addView(lanHeader)
-        lanContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), dp(2), dp(7), dp(7))
-        }
-        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        searchRow.addView(actionButton("搜索局域网房间", true) {
-            roomList.removeAllViews()
-            status.text = "正在搜索局域网房间…"
-            lan.searchRooms()
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
-        lanContent.addView(searchRow)
-        roomList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lanContent.addView(roomList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-        ip = EditText(this).apply {
-            hint = "手动输入房主 IP 或 IP:端口"; setSingleLine(true); textSize = 14f
-            setPadding(dp(12), 0, dp(12), 0)
-        }
-        lanContent.addView(ip, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
-        val netRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        netRow.addView(actionButton("创建房间", false) {
-            mode = "局域网"; lanRoleChosen = true; board.localSide = 1; board.isEnabled = false; game.reset(); board.invalidate()
-            updateModeUi(); lan.host(); status.text = "等待对方加入 · 你执红方 · 端口 39876"
-        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
-        netRow.addView(actionButton("手动加入", false) {
-            mode = "局域网"; lanRoleChosen = true; board.localSide = -1; board.isEnabled = false; game.reset(); board.invalidate()
-            updateModeUi(); status.text = "正在连接房间 · 你执黑方…"; lan.connect(ip.text.toString().trim())
-        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(5) })
-        lanContent.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        lanPanel.addView(lanContent)
-        root.addView(lanPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-        setLanCollapsed(true)
-
-        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        bottomLabel = label("中国象棋 · 本地游戏", 11f, Color.GRAY, false)
-        bottom.addView(bottomLabel, LinearLayout.LayoutParams(0, dp(38), 1f))
         undoButton = actionButton("悔棋", false) {
             if (aiThinking) return@actionButton
             if (mode == "局域网") {
                 if (!awaitingUndoReply) {
-                    if (!lan.requestUndo()) { status.text = "尚未连接到对手"; return@actionButton }
+                    if (!lan.requestUndo()) {
+                        status.text = "尚未连接到对手"
+                        return@actionButton
+                    }
                     awaitingUndoReply = true
                     undoButton.isEnabled = false
                     board.isEnabled = false
@@ -268,12 +412,14 @@ class MainActivity : Activity() {
                 val undoCount = if (mode == "人机" && game.redTurn) 2 else 1
                 var changed = false
                 repeat(undoCount) { if (game.undoLast()) changed = true }
-                if (changed) { board.invalidate(); updateStatus() }
-                else status.text = "当前没有可悔棋的步骤"
+                if (changed) {
+                    board.invalidate()
+                    updateStatus()
+                    startPondering()
+                } else status.text = "当前没有可悔棋的步骤"
             }
         }
-        bottom.addView(undoButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
-        bottom.addView(actionButton("重新开始", false) {
+        restartButton = actionButton("重新开始", false) {
             gameEpoch++
             stopPondering()
             if (mode == "局域网") {
@@ -285,7 +431,8 @@ class MainActivity : Activity() {
                 game.reset()
                 board.invalidate()
                 updateModeUi()
-                status.text = "联机已结束，已重置棋局"
+                showHomePage()
+                homeStatus.text = "联机已结束，已重置棋局"
             } else {
                 board.isEnabled = true
                 game.reset()
@@ -293,16 +440,33 @@ class MainActivity : Activity() {
                 updateStatus()
                 startPondering()
             }
-        }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-        root.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-
-        setContentView(root)
-        applyResponsiveLayout()
-        applyTheme()
-        updateModeUi()
-        startPondering()
+        }
+        gameSidePanel.addView(undoButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
+        gameSidePanel.addView(restartButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
+        gameSidePanel.addView(actionButton("返回主页", false) { showHomePage() }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginStart = dp(3); marginEnd = dp(3)
+        })
+        gameBody.addView(gameSidePanel, LinearLayout.LayoutParams(-1, dp(52)))
+        gamePage.addView(gameBody, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
+    private fun showHomePage() {
+        homePage.visibility = View.VISIBLE
+        gamePage.visibility = View.GONE
+        applyTheme()
+    }
+
+    private fun showGamePage() {
+        homePage.visibility = View.GONE
+        gamePage.visibility = View.VISIBLE
+        applyAdaptiveLayout()
+        applyTheme()
+        board.invalidate()
+    }
 
     private fun stopPondering() {
         ponderEpoch++
@@ -349,60 +513,66 @@ class MainActivity : Activity() {
             updateModeUi()
             status.text = "正在连接 ${room.ip} · 你执黑方…"
             lan.connect(room)
+            showGamePage()
         }
         item.tag = "${room.ip}:${room.port}"
         item.setTextColor(t.text)
         item.background = rounded(t.bg, 9, t.muted)
-        roomList.addView(item, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(3) })
+        roomList.addView(item, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
     }
 
-    private fun applyResponsiveLayout() {
-        val screenHeightDp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
-        if (screenHeightDp >= 740f) return
+    private fun applyAdaptiveLayout() {
+        if (!::gameBody.isInitialized || !::boardFrame.isInitialized || !::gameSidePanel.isInitialized) return
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (landscape) {
+            gameBody.orientation = LinearLayout.HORIZONTAL
+            boardFrame.layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
+                marginEnd = dp(8)
+            }
+            gameSidePanel.orientation = LinearLayout.VERTICAL
+            gameSidePanel.layoutParams = LinearLayout.LayoutParams(dp(116), -1)
+            for (i in 0 until gameSidePanel.childCount) {
+                gameSidePanel.getChildAt(i).layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                    topMargin = dp(4); bottomMargin = dp(4)
+                }
+            }
+        } else {
+            gameBody.orientation = LinearLayout.VERTICAL
+            boardFrame.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            gameSidePanel.orientation = LinearLayout.HORIZONTAL
+            gameSidePanel.layoutParams = LinearLayout.LayoutParams(-1, dp(52))
+            for (i in 0 until gameSidePanel.childCount) {
+                gameSidePanel.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    marginStart = dp(3); marginEnd = dp(3)
+                }
+            }
+        }
+    }
 
-        root.setPadding(dp(9), dp(4), dp(9), dp(4))
-        subtitle.visibility = View.GONE
-        title.textSize = 22f
-        statusCard.setPadding(dp(8), dp(4), dp(8), dp(4))
-        statusCard.layoutParams = (statusCard.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(4) }
-        boardFrame.setPadding(dp(2), dp(2), dp(2), dp(2))
-        boardFrame.layoutParams = (boardFrame.layoutParams as LinearLayout.LayoutParams).apply {
-            topMargin = dp(3); bottomMargin = dp(3)
-        }
-        modeRow.setPadding(dp(2), dp(2), dp(2), dp(2))
-        for (i in 0 until modeRow.childCount) {
-            modeRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
-        }
-        difficultyRow.setPadding(dp(2), dp(1), dp(2), dp(1))
-        difficultyRow.layoutParams = (difficultyRow.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(2) }
-        for (i in 0 until difficultyRow.childCount) {
-            difficultyRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(27), 1f)
-        }
-        themeRow.setPadding(dp(1), dp(1), dp(1), dp(1))
-        themeRow.layoutParams = (themeRow.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(2) }
-        themeRow.getChildAt(0).layoutParams = LinearLayout.LayoutParams(dp(38), dp(27))
-        for (i in 1 until themeRow.childCount) {
-            themeRow.getChildAt(i).layoutParams = LinearLayout.LayoutParams(0, dp(27), 1f).apply { marginStart = dp(1) }
-        }
-        val bottomRow = root.getChildAt(root.childCount - 1) as LinearLayout
-        for (i in 1 until bottomRow.childCount) {
-            val lp = bottomRow.getChildAt(i).layoutParams as LinearLayout.LayoutParams
-            lp.height = dp(34)
-            bottomRow.getChildAt(i).layoutParams = lp
-        }
+    private fun sectionLabel(value: String): TextView = label(value, 14f, Color.GRAY, true).apply {
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
-            text = value; textSize = size; setTextColor(color); gravity = Gravity.CENTER
+            text = value
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
     private fun rounded(color: Int, radius: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke) }
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
+        }
 
     private fun modeButton(name: String): TextView = TextView(this).apply {
-        text = name; textSize = 13f; gravity = Gravity.CENTER
+        text = name
+        textSize = 13f
+        gravity = Gravity.CENTER
         setOnClickListener {
             if (mode == "局域网" && name != "局域网") lan.disconnect()
             gameEpoch++
@@ -410,66 +580,89 @@ class MainActivity : Activity() {
             aiThinking = false
             board.setThinking(false)
             mode = name
-            if (name == "局域网") {
-                setLanCollapsed(false)
-                lanRoleChosen = false
-            }
+            lanRoleChosen = false
+            if (name == "局域网") setLanCollapsed(false)
             board.isEnabled = name != "局域网"
             awaitingUndoReply = false
             board.localSide = if (name == "同机双人") 0 else 1
-            game.reset(); board.invalidate()
-            updateModeUi(); updateStatus()
-            startPondering()
+            game.reset()
+            board.invalidate()
+            updateModeUi()
+            updateStatus()
+            homeStatus.text = if (name == "局域网") "创建房间或加入已有房间后即可开始" else "已选择$name模式"
         }
     }
 
     private fun difficultyButton(level: Int, name: String): TextView = TextView(this).apply {
-        text = name; textSize = 12f; gravity = Gravity.CENTER
+        text = name
+        textSize = 11f
+        gravity = Gravity.CENTER
         setOnClickListener {
             aiDifficulty = level
             if (level == 6) startPondering() else stopPondering()
-            for (i in 0 until difficultyRow.childCount) {
-                val child = difficultyRow.getChildAt(i) as TextView
-                val selected = i + 1 == aiDifficulty
-                child.setTextColor(if (selected) themes[selectedTheme].accent else themes[selectedTheme].muted)
-                child.background = rounded(if (selected) themes[selectedTheme].panel else Color.TRANSPARENT, 9)
-            }
+            updateDifficultyUi()
+            homeStatus.text = "AI 难度：$name"
+        }
+    }
+
+    private fun updateDifficultyUi() {
+        if (!::difficultyRow.isInitialized) return
+        val t = themes[selectedTheme]
+        for (i in 0 until difficultyRow.childCount) {
+            val child = difficultyRow.getChildAt(i) as TextView
+            val selected = i + 1 == aiDifficulty
+            child.setTextColor(if (selected) t.accent else t.muted)
+            child.background = rounded(if (selected) t.panel else Color.TRANSPARENT, 9)
+            child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
     }
 
     private fun themeButton(index: Int, theme: ChessTheme): TextView = TextView(this).apply {
-        text = theme.name; textSize = 10f; gravity = Gravity.CENTER
-        setOnClickListener { selectedTheme = index; applyTheme() }
+        text = theme.name
+        textSize = 10f
+        gravity = Gravity.CENTER
+        setOnClickListener {
+            selectedTheme = index
+            applyTheme()
+            homeStatus.text = "棋盘主题：${theme.name}"
+        }
     }
 
     private fun actionButton(textValue: String, primary: Boolean, action: () -> Unit): Button =
         Button(this).apply {
-            text = textValue; textSize = 13f; isAllCaps = false
+            text = textValue
+            textSize = 13f
+            isAllCaps = false
             setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener { action() }
             tag = if (primary) "primary" else "secondary"
         }
 
     private fun applyTheme() {
+        if (!::root.isInitialized) return
         val t = themes[selectedTheme]
         window.statusBarColor = t.bg
         window.navigationBarColor = t.bg
         window.decorView.systemUiVisibility = if (selectedTheme == 5) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         root.setBackgroundColor(t.bg)
-        title.setTextColor(t.text); subtitle.setTextColor(t.muted); headerMark.setTextColor(t.accent)
-        statusCard.background = rounded(t.panel, 16)
-        modeInfo.setTextColor(t.accent); status.setTextColor(t.text)
-        boardFrame.background = rounded(t.panel, 18)
+        homeContent.setBackgroundColor(t.bg)
+        gamePage.setBackgroundColor(t.bg)
+        homeTitle.setTextColor(t.text)
+        subtitle.setTextColor(t.muted)
+        headerMark.setTextColor(t.accent)
         modeRow.background = rounded(t.panel, 13)
         difficultyRow.background = rounded(t.panel, 11)
-        themeRow.background = rounded(t.panel, 10)
+        themeRow.background = rounded(t.panel, 11)
         lanPanel.background = rounded(t.panel, 12)
-        lanHeader.background = rounded(t.panel, 10)
         lanToggle.setTextColor(t.accent)
-        lanContent.setBackgroundColor(Color.TRANSPARENT)
-        ip.setTextColor(t.text); ip.setHintTextColor(t.muted); ip.background = rounded(t.bg, 10, t.muted)
-        bottomLabel.setTextColor(t.muted)
+        homeStatus.setTextColor(t.muted)
+        modeInfo.setTextColor(t.accent)
+        status.setTextColor(t.text)
+        boardFrame.background = rounded(t.panel, 18)
+        ip.setTextColor(t.text)
+        ip.setHintTextColor(t.muted)
+        ip.background = rounded(t.bg, 10, t.muted)
         for (i in 0 until modeRow.childCount) {
             val child = modeRow.getChildAt(i) as TextView
             val selected = child.text.toString() == mode
@@ -477,41 +670,76 @@ class MainActivity : Activity() {
             child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             child.background = rounded(if (selected) t.accent else Color.TRANSPARENT, 10)
         }
-        for (i in 0 until difficultyRow.childCount) {
-            val child = difficultyRow.getChildAt(i) as TextView
-            val selected = i + 1 == aiDifficulty
-            child.setTextColor(if (selected) t.accent else t.muted)
-            child.background = rounded(if (selected) t.panel else Color.TRANSPARENT, 9)
-        }
+        updateDifficultyUi()
         for (i in 0 until themeRow.childCount) {
             val child = themeRow.getChildAt(i) as TextView
-            if (i > 0) {
-                val selected = i - 1 == selectedTheme
-                child.setTextColor(if (selected) t.accent else t.muted)
-                child.background = rounded(if (selected) t.bg else Color.TRANSPARENT, 8, if (selected) t.accent else Color.TRANSPARENT)
-            } else child.setTextColor(t.muted)
+            val selected = i == selectedTheme
+            child.setTextColor(if (selected) t.accent else t.muted)
+            child.background = rounded(if (selected) t.bg else Color.TRANSPARENT, 8,
+                if (selected) t.accent else Color.TRANSPARENT)
         }
-        fun styleLanButtons(parent: LinearLayout) {
+        fun styleButtons(parent: LinearLayout) {
             for (i in 0 until parent.childCount) {
                 val child = parent.getChildAt(i)
                 if (child is Button) {
                     val primary = child.tag == "primary"
                     child.setTextColor(if (primary) t.panel else t.text)
-                    child.background = rounded(if (primary) t.accent else t.bg, 10, if (primary) Color.TRANSPARENT else t.muted)
-                } else if (child is LinearLayout) styleLanButtons(child)
+                    child.background = rounded(if (primary) t.accent else t.bg, 10,
+                        if (primary) Color.TRANSPARENT else t.muted)
+                } else if (child is LinearLayout) {
+                    styleButtons(child)
+                }
             }
         }
-        styleLanButtons(lanContent)
+        styleButtons(lanContent)
         for (i in 0 until roomList.childCount) {
             val child = roomList.getChildAt(i) as? Button ?: continue
             child.setTextColor(t.text)
             child.background = rounded(t.bg, 9, t.muted)
         }
-        val restart = (root.getChildAt(root.childCount - 1) as LinearLayout).getChildAt(1) as Button
-        restart.setTextColor(t.text); restart.background = rounded(t.panel, 10, t.muted)
-        undoButton.setTextColor(t.text); undoButton.background = rounded(t.panel, 10, t.muted)
-        board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom, t.pieceEdge, t.hint, t.accent)
+        startButton.setTextColor(t.panel)
+        startButton.background = rounded(t.accent, 14)
+        undoButton.setTextColor(t.text)
+        undoButton.background = rounded(t.panel, 10, t.muted)
+        restartButton.setTextColor(t.text)
+        restartButton.background = rounded(t.panel, 10, t.muted)
+        for (i in 0 until gameSidePanel.childCount) {
+            val child = gameSidePanel.getChildAt(i)
+            if (child is Button && child !== undoButton && child !== restartButton) {
+                child.setTextColor(t.text)
+                child.background = rounded(t.panel, 10, t.muted)
+            }
+        }
+        board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom,
+            t.pieceEdge, t.hint, t.accent)
         board.invalidate()
+    }
+
+    private fun updateModeUi() {
+        modeInfo.text = when (mode) {
+            "人机" -> "人机对弈 · 你执红方"
+            "局域网" -> if (!lanRoleChosen) "局域网联机 · 选择创建或加入房间" else
+                "局域网联机 · 你执${if (board.localSide == 1) "红方" else "黑方"}"
+            else -> "同设备双人 · 双方轮流操作"
+        }
+        difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
+        lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
+        undoButton.isEnabled = !awaitingUndoReply && !aiThinking
+        val t = themes[selectedTheme]
+        for (i in 0 until modeRow.childCount) {
+            val child = modeRow.getChildAt(i) as TextView
+            val selected = child.text.toString() == mode
+            child.setTextColor(if (selected) t.panel else t.muted)
+            child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            child.background = rounded(if (selected) t.accent else Color.TRANSPARENT, 10)
+        }
+    }
+
+    private fun updateStatus() {
+        status.text = game.message
+        status.animate().cancel()
+        status.alpha = .75f
+        status.animate().alpha(1f).setDuration(160).start()
     }
 
     private fun showUndoRequest() {
@@ -522,40 +750,40 @@ class MainActivity : Activity() {
                 val ok = game.undoLast()
                 lan.respondUndo(ok)
                 board.isEnabled = true
-                if (ok) { board.invalidate(); status.text = "已同意悔棋" }
+                if (ok) {
+                    board.invalidate()
+                    status.text = "已同意悔棋"
+                }
             }
-            .setNegativeButton("拒绝") { _, _ -> lan.respondUndo(false); board.isEnabled = true; status.text = "已拒绝悔棋申请" }
-            .setOnCancelListener { lan.respondUndo(false); board.isEnabled = true }
+            .setNegativeButton("拒绝") { _, _ ->
+                lan.respondUndo(false)
+                board.isEnabled = true
+                status.text = "已拒绝悔棋申请"
+            }
+            .setOnCancelListener {
+                lan.respondUndo(false)
+                board.isEnabled = true
+            }
             .show()
     }
 
-    private fun updateModeUi() {
-        modeInfo.text = when (mode) {
-            "人机" -> "人机对弈  ·  你执红方"
-            "局域网" -> if (!lanRoleChosen) "局域网联机  ·  选择创建或加入房间" else
-                "局域网联机  ·  你执${if (board.localSide == 1) "红方" else "黑方"}"
-            else -> "同设备双人  ·  双方轮流操作"
-        }
-        difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
-        undoButton.isEnabled = !awaitingUndoReply && !aiThinking
-        lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
-        for (i in 0 until modeRow.childCount) {
-            val child = modeRow.getChildAt(i) as TextView
-            val selected = child.text.toString() == mode
-            val t = themes[selectedTheme]
-            child.setTextColor(if (selected) t.panel else t.muted)
-            child.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            child.background = rounded(if (selected) t.accent else Color.TRANSPARENT, 10)
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAdaptiveLayout()
+        board.invalidate()
+    }
+
+    @Deprecated("Deprecated in Android 13, retained for API 23 compatibility")
+    override fun onBackPressed() {
+        if (::gamePage.isInitialized && gamePage.visibility == View.VISIBLE) {
+            showHomePage()
+        } else {
+            super.onBackPressed()
         }
     }
 
-    private fun updateStatus() {
-        status.text = game.message
-        status.animate().cancel(); status.alpha = .7f
-        status.animate().alpha(1f).setDuration(160).start()
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + .5f).toInt()
 
     override fun onDestroy() {
         gameEpoch++
