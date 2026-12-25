@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,9 +24,43 @@ jobs:
       - name: Build and test debug APK
         run: gradle testDebugUnitTest assembleDebug
       - name: Upload debug APK
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: ChineseChess-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Verify uploaded artifact can be downloaded
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          source_apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$source_apk"
+          source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
+          echo "Source APK SHA-256: $source_hash"
+          echo "Artifact URL: $ARTIFACT_URL"
+      - name: Download artifact back and compare APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ChineseChess-debug
+          path: artifact-verification
+      - name: Verify APK checksum and publish download link
+        run: |
+          set -euo pipefail
+          source_apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          downloaded_apk="$(find artifact-verification -maxdepth 2 -name '*.apk' -print -quit)"
+          test -n "$downloaded_apk"
+          source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
+          downloaded_hash="$(sha256sum "$downloaded_apk" | cut -d ' ' -f 1)"
+          test "$source_hash" = "$downloaded_hash"
+          {
+            echo "## ChineseChess Debug APK"
+            echo ""
+            echo "Artifact download: [ChineseChess-debug](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo ""
+            echo "SHA-256: `$downloaded_hash`"
+            echo ""
+            echo "Artifact upload and download verification passed."
+          } >> "$GITHUB_STEP_SUMMARY"
