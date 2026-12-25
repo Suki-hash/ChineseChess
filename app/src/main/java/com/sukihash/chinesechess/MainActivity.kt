@@ -76,6 +76,8 @@ class MainActivity : Activity() {
     private var aiDifficulty = 2
     private var selectedTheme = 0
     private var snowEnabled = false
+    private var immersiveMode = false
+    private var bannerTapCount = 0
     private var mode = "人机"
     private val main = Handler(Looper.getMainLooper())
     private val themes = listOf(
@@ -140,8 +142,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        snowEnabled = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("christmas_snow", false)
-        selectedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getInt("selected_theme", 0).coerceIn(0, themes.lastIndex)
+        val appearancePrefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        selectedTheme = appearancePrefs.getInt("selected_theme", 0).coerceIn(0, themes.lastIndex)
+        snowEnabled = appearancePrefs.getBoolean("christmas_snow", true)
+        immersiveMode = appearancePrefs.getBoolean("immersive_mode", false)
         buildHomePage()
         buildGamePage()
         root = FrameLayout(this).apply {
@@ -240,6 +244,29 @@ class MainActivity : Activity() {
         headerMark = label("♟", 34f, Color.BLACK, true)
         header.addView(headerMark)
         homeContent.addView(header)
+        headerMark.apply {
+            background = rounded(Color.rgb(250, 253, 250), 12, Color.rgb(220, 231, 223))
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                animate().cancel()
+                scaleX = 1f; scaleY = 1f; rotation = 0f
+                animate().scaleX(1.18f).scaleY(1.18f).rotationBy(18f)
+                    .setDuration(170).withEndAction {
+                        animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(220).start()
+                    }.start()
+                bannerTapCount++
+                if (bannerTapCount >= 5) {
+                    bannerTapCount = 0
+                    snowEnabled = true
+                    snowToggle.isChecked = true
+                    Toast.makeText(this@MainActivity, "叮！发现冬日隐藏彩蛋 ❄", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "✦", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         christmasBanner = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -608,7 +635,10 @@ class MainActivity : Activity() {
     private fun showHomePage() {
         homePage.visibility = View.VISIBLE
         if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
-        if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.VISIBLE
+        if (::bottomNavigation.isInitialized) {
+            bottomNavigation.visibility = View.VISIBLE
+            updateBottomNavigation(false)
+        }
         gamePage.visibility = View.GONE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         applyTheme()
@@ -619,6 +649,7 @@ class MainActivity : Activity() {
         gamePage.visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         bottomNavigation.visibility = View.VISIBLE
+        updateBottomNavigation(true)
     }
 
     private fun buildSettingsPage(): LinearLayout {
@@ -780,6 +811,27 @@ class MainActivity : Activity() {
             }
         })
         content.addView(navCard)
+
+        section("显示与沉浸")
+        val displayCard = card()
+        displayCard.addView(CheckBox(this).apply {
+            text = "隐藏系统状态栏和导航栏"
+            textSize = 14f
+            setTextColor(themes[selectedTheme].text)
+            isChecked = immersiveMode
+            setOnCheckedChangeListener { _, checked ->
+                immersiveMode = checked
+                prefs.edit().putBoolean("immersive_mode", checked).apply()
+                applySystemBars()
+            }
+        })
+        displayCard.addView(TextView(this).apply {
+            text = "开启后使用沉浸式全屏；从屏幕边缘滑动可临时呼出系统栏。"
+            textSize = 11f
+            setTextColor(themes[selectedTheme].muted)
+            setPadding(dp(8), dp(2), dp(8), dp(7))
+        })
+        content.addView(displayCard)
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
@@ -807,19 +859,36 @@ class MainActivity : Activity() {
                     // do not support persistable URI grants, so relying on the picker URI breaks imports.
                     val temp = java.io.File(filesDir, "board-image.tmp")
                     val target = java.io.File(filesDir, "board-image")
-                    if (temp.exists()) temp.delete()
+                    val backup = java.io.File(filesDir, "board-image.bak")
+                    val mime = contentResolver.getType(uri) ?: "unknown"
+                    if (temp.exists() && !temp.delete()) throw IllegalStateException("无法清理上次导入的临时文件")
                     contentResolver.openInputStream(uri)?.use { input ->
-                        java.io.FileOutputStream(temp).use { output -> input.copyTo(output) }
+                        java.io.FileOutputStream(temp).use { output ->
+                            input.copyTo(output)
+                            output.fd.sync()
+                        }
                     } ?: throw IllegalArgumentException("相册没有提供可读取的图片数据")
                     if (!temp.isFile || temp.length() <= 0L) throw IllegalArgumentException("读取到的图片文件为空")
-                    // Validate and decode the temporary copy before replacing the currently applied board.
-                    board.setBoardImageFile(temp)
-                    if (target.exists() && !target.delete()) throw IllegalStateException("无法替换旧棋盘图片")
-                    if (!temp.renameTo(target)) {
-                        temp.copyTo(target, overwrite = true)
-                        if (!temp.delete()) Log.w("BoardImage", "Could not remove temporary image")
+                    Log.i("BoardImage", "Picker URI=$uri mime=$mime bytes=${temp.length()}")
+                    // Decode before replacing the current file; keep a backup for rollback.
+                    board.validateBoardImageFile(temp)
+                    if (backup.exists()) backup.delete()
+                    if (target.exists() && !target.renameTo(backup)) {
+                        throw IllegalStateException("无法备份当前棋盘图片")
                     }
-                    board.setBoardImageFile(target)
+                    try {
+                        if (!temp.renameTo(target)) {
+                            temp.copyTo(target, overwrite = true)
+                            if (!temp.delete()) Log.w("BoardImage", "Could not remove temporary image")
+                        }
+                        board.setBoardImageFile(target)
+                    } catch (replaceError: Exception) {
+                        if (target.exists()) target.delete()
+                        if (backup.exists()) backup.renameTo(target)
+                        if (target.exists()) board.setBoardImageFile(target)
+                        throw replaceError
+                    }
+                    backup.delete()
                     getSharedPreferences("appearance", MODE_PRIVATE).edit()
                         .remove("board_image_uri")
                         .putString("board_image_path", target.absolutePath)
@@ -831,7 +900,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             Log.e("BoardImage", "Board image import failed", e)
             AlertDialog.Builder(this).setTitle("无法导入棋盘图片")
-                .setMessage("原因：${e.message ?: e.javaClass.simpleName}\n\n请尝试 PNG 或 JPG 图片。")
+                .setMessage("原因：${e.message ?: e.javaClass.simpleName}\n\n请尝试 PNG、JPG 或 WebP 图片；原有棋盘会保留。")
                 .setPositiveButton("确定", null).show()
         }
     }
@@ -1020,8 +1089,24 @@ class MainActivity : Activity() {
             isFocusable = true
             addView(label(glyph, 21f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), true))
             addView(label(title, 11f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), selected))
+            tag = if (title == "首页") "home" else "settings"
             setOnClickListener { action() }
         }
+
+    private fun updateBottomNavigation(settingsSelected: Boolean) {
+        if (!::bottomNavigation.isInitialized) return
+        val active = Color.rgb(55, 125, 94)
+        val inactive = Color.rgb(112, 125, 118)
+        for (index in 0 until bottomNavigation.childCount) {
+            val item = bottomNavigation.getChildAt(index) as? LinearLayout ?: continue
+            val selected = (item.tag == "settings") == settingsSelected
+            for (childIndex in 0 until item.childCount) {
+                val text = item.getChildAt(childIndex) as? TextView ?: continue
+                text.setTextColor(if (selected) active else inactive)
+                if (childIndex == 1) text.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
+        }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -1046,10 +1131,7 @@ class MainActivity : Activity() {
     private fun applyTheme() {
         if (!::root.isInitialized) return
         val t = themes[selectedTheme]
-        window.statusBarColor = t.bg
-        window.navigationBarColor = t.bg
-        window.decorView.systemUiVisibility = if (selectedTheme == 5) 0 else
-            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        applySystemBars()
         root.setBackgroundColor(t.bg)
         homeContent.setBackgroundColor(Color.TRANSPARENT)
         gamePage.setBackgroundColor(Color.TRANSPARENT)
@@ -1127,6 +1209,21 @@ class MainActivity : Activity() {
         board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom,
             t.pieceEdge, t.hint, t.accent, false)
         board.invalidate()
+    }
+
+    private fun applySystemBars() {
+        if (!::root.isInitialized) return
+        val t = themes[selectedTheme]
+        window.statusBarColor = t.bg
+        window.navigationBarColor = t.bg
+        var flags = if (selectedTheme == 5) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        if (immersiveMode) {
+            flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+        window.decorView.systemUiVisibility = flags
     }
 
     private fun applyBoardImage() {
@@ -1310,24 +1407,24 @@ class MainActivity : Activity() {
 
         private val density = resources.displayMetrics.density
         private val flakes = buildList {
-            repeat(104) {
+            repeat(148) {
                 add(Flake(
                     Random.nextFloat(), Random.nextFloat(),
-                    1.0f + Random.nextFloat() * 1.5f,
-                    22f + Random.nextFloat() * 34f,
-                    5f + Random.nextFloat() * 13f,
+                    1.0f + Random.nextFloat() * 1.8f,
+                    24f + Random.nextFloat() * 40f,
+                    6f + Random.nextFloat() * 16f,
                     Random.nextFloat() * 6.28f,
                     Random.nextFloat() * 360f,
                     (Random.nextFloat() - .5f) * 24f,
                     68 + Random.nextInt(66), false
                 ))
             }
-            repeat(8) {
+            repeat(14) {
                 add(Flake(
                     Random.nextFloat(), Random.nextFloat(),
-                    5.5f + Random.nextFloat() * 7f,
-                    14f + Random.nextFloat() * 20f,
-                    9f + Random.nextFloat() * 17f,
+                    5.5f + Random.nextFloat() * 8f,
+                    16f + Random.nextFloat() * 22f,
+                    10f + Random.nextFloat() * 20f,
                     Random.nextFloat() * 6.28f,
                     Random.nextFloat() * 360f,
                     (Random.nextFloat() - .5f) * 17f,
@@ -1376,8 +1473,9 @@ class MainActivity : Activity() {
             val w = width.toFloat()
             val h = height.toFloat()
             flakes.forEach { flake ->
+                val wind = kotlin.math.sin(elapsedSeconds * .22f) * 8f
                 val swayOffset = kotlin.math.sin(elapsedSeconds * 1.15f + flake.phase) * flake.sway
-                val x = flake.x * w + swayOffset * density
+                val x = flake.x * w + (swayOffset + wind) * density
                 val y = flake.y * h
                 drawFlake(canvas, flake, x, y)
 
@@ -1400,8 +1498,8 @@ class MainActivity : Activity() {
             flakePaint.strokeWidth = (if (flake.large) 1.05f else .62f) * density
 
             if (flake.large) {
-                glowPaint.alpha = 15
-                canvas.drawCircle(0f, 0f, radius * 1.45f, glowPaint)
+                glowPaint.alpha = 20
+                canvas.drawCircle(0f, 0f, radius * 1.65f, glowPaint)
             }
 
             // Draw six arms directly in local coordinates; avoid per-arm canvas save/rotate calls.
