@@ -360,7 +360,7 @@ class XiangqiGame {
         }
         if (level == 1) {
             val ranked = orderMoves(moves)
-            return (if (inCheck(-1)) ranked else ranked.take(10)).random()
+            return (if (inCheck(searchSide)) ranked else ranked.take(10)).random()
         }
 
         val maxDepth = when (level) { 2 -> 3; 3 -> 4; 4 -> 5; else -> 7 }
