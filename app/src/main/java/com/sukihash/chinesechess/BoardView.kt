@@ -3,6 +3,8 @@ package com.sukihash.chinesechess
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -10,6 +12,7 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.RectF
+import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -75,27 +78,36 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
     private var pieceEdgeColor = Color.rgb(145,100,58)
     private var hintColor = Color.rgb(53,151,111)
     private var accentColor = Color.rgb(190,125,65)
-    private var snowySurface = false
-    private val snowFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(239, 247, 246)
-        style = Paint.Style.FILL
+    private var boardImage: Bitmap? = null
+    private val boardImagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    fun setBoardImage(uri: Uri?) {
+        if (uri == null) {
+            boardImage?.recycle()
+            boardImage = null
+            invalidate()
+            return
+        }
+        try {
+            val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: throw IllegalArgumentException("无法读取图片")
+            val side = min(decoded.width, decoded.height)
+            val x = (decoded.width - side) / 2
+            val y = (decoded.height - side) / 2
+            val square = Bitmap.createBitmap(decoded, x, y, side, side)
+            if (square !== decoded) decoded.recycle()
+            boardImage?.recycle()
+            boardImage = square
+            invalidate()
+        } catch (e: Exception) {
+            android.util.Log.w("BoardView", "Unable to load board image", e)
+            throw e
+        }
     }
-    private val snowEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(155, 255, 255, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = 1.2f
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val snowSpeckPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(175, 248, 253, 252)
-        style = Paint.Style.FILL
-    }
-    private val snowPaths = Array(4) { Path() }
 
     fun setPalette(top: Int, bottom: Int, grid: Int, border: Int, pTop: Int, pBottom: Int, edge: Int, hint: Int, accent: Int, snowy: Boolean = false) {
         boardTop = top; boardBottom = bottom; gridColor = grid; borderColor = border
         pieceTop = pTop; pieceBottom = pBottom; pieceEdgeColor = edge; hintColor = hint; accentColor = accent
-        snowySurface = snowy
         gridPaint.color = gridColor; borderPaint.color = borderColor; textPaint.color = gridColor
         pieceEdge.color = pieceEdgeColor; hintPaint.color = Color.argb(155, Color.red(hintColor), Color.green(hintColor), Color.blue(hintColor))
         val selection = if (snowySurface) Color.rgb(116, 177, 202) else accentColor
@@ -172,19 +184,30 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
 
         canvas.drawColor(Color.TRANSPARENT)
         val boardRect = RectF(left - cell * .34f, top - cell * .34f, left + cell * 8.34f, top + cell * 9.34f)
-        boardPaint.shader = LinearGradient(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom,
-            boardTop, boardBottom, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, boardPaint)
-        boardPaint.shader = null
+        val texture = boardImage
+        if (texture != null && !texture.isRecycled) {
+            val clip = Path().apply { addRoundRect(boardRect, cell * .16f, cell * .16f, Path.Direction.CW) }
+            val saveBoard = canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawBitmap(texture, null, boardRect, boardImagePaint)
+            canvas.restoreToCount(saveBoard)
+        } else {
+            boardPaint.shader = LinearGradient(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom,
+                boardTop, boardBottom, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, boardPaint)
+            boardPaint.shader = null
+        }
         canvas.drawRoundRect(boardRect, cell * .16f, cell * .16f, borderPaint)
 
-        // Subtle wood grain and a double inset frame add depth without obscuring the grid.
-        val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(18, 92, 55, 25); strokeWidth = 1f
-        }
-        for (i in 1..18) {
-            val gx = boardRect.left + boardRect.width() * i / 19f
-            canvas.drawLine(gx, boardRect.top + cell * .08f, gx - cell * .08f, boardRect.bottom - cell * .08f, grainPaint)
+        // Built-in wood grain is used only with the default board surface.
+        if (texture == null || texture.isRecycled) {
+            val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(18, 92, 55, 25); strokeWidth = 1f
+            }
+            for (i in 1..18) {
+                val gx = boardRect.left + boardRect.width() * i / 19f
+                canvas.drawLine(gx, boardRect.top + cell * .08f, gx - cell * .08f, boardRect.bottom - cell * .08f, grainPaint)
+            }
         }
         val inset = RectF(boardRect).apply { inset(cell * .075f, cell * .075f) }
         canvas.drawRoundRect(inset, cell * .1f, cell * .1f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -202,7 +225,6 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         canvas.drawLine(left + 3 * cell, top + 7 * cell, left + 5 * cell, top + 9 * cell, gridPaint)
         canvas.drawLine(left + 5 * cell, top + 7 * cell, left + 3 * cell, top + 9 * cell, gridPaint)
 
-        if (snowySurface) drawSnowDrifts(canvas, boardRect)
 
         // Traditional position markers for cannons and soldiers.
         val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gridColor; strokeWidth = cell * .018f }
@@ -275,68 +297,6 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         }
     }
 
-
-    /**
-     * Irregular snow banks overlap selected wood grain and short grid segments.
-     * Their centers stay between intersections so pieces and move markers remain readable.
-     */
-    private fun drawSnowDrifts(canvas: Canvas, boardRect: RectF) {
-        val c = cell
-        val right = left + 8f * c
-        val bottom = top + 9f * c
-        val save = canvas.save()
-        canvas.clipRect(boardRect)
-
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(42, 57, 83, 92)
-            style = Paint.Style.FILL
-            setShadowLayer(c * .055f, 0f, c * .025f, Color.argb(65, 54, 75, 82))
-        }
-        val snow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, boardRect.top, 0f, boardRect.top + c * .42f,
-                intArrayOf(Color.rgb(250, 253, 251), Color.rgb(220, 235, 236)), null, Shader.TileMode.CLAMP)
-            style = Paint.Style.FILL
-        }
-        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(190, 255, 255, 255)
-            style = Paint.Style.STROKE
-            strokeWidth = c * .018f
-            strokeCap = Paint.Cap.ROUND
-        }
-
-        fun drift(cx: Float, cy: Float, rx: Float, ry: Float, seed: Float) {
-            val p = Path().apply {
-                moveTo(cx - rx, cy + ry * .12f)
-                cubicTo(cx - rx * .88f, cy - ry * .42f, cx - rx * .52f, cy - ry * .72f, cx - rx * .22f, cy - ry * .48f)
-                cubicTo(cx + rx * .02f, cy - ry * 1.02f, cx + rx * .38f, cy - ry * .62f, cx + rx * .52f, cy - ry * .36f)
-                cubicTo(cx + rx * .92f, cy - ry * .48f, cx + rx * 1.08f, cy - ry * .02f, cx + rx * .86f, cy + ry * .22f)
-                cubicTo(cx + rx * .48f, cy + ry * .60f, cx - rx * .48f, cy + ry * .58f, cx - rx, cy + ry * .12f)
-                close()
-            }
-            canvas.drawPath(p, shadow)
-            canvas.drawPath(p, snow)
-            canvas.drawPath(p, rim)
-            val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(90, 255, 255, 255)
-                strokeWidth = c * .012f
-                strokeCap = Paint.Cap.ROUND
-            }
-            canvas.drawLine(cx - rx * .48f, cy - ry * .20f, cx - rx * .12f, cy - ry * .36f, glint)
-        }
-
-        // Larger banks sit on the wooden frame and corners.
-        drift(boardRect.left + c * .52f, boardRect.top + c * .12f, c * .56f, c * .19f, 0f)
-        drift(boardRect.right - c * .58f, boardRect.top + c * .13f, c * .62f, c * .20f, 1f)
-        drift(boardRect.left + c * .55f, boardRect.bottom - c * .13f, c * .60f, c * .20f, 2f)
-        drift(boardRect.right - c * .52f, boardRect.bottom - c * .12f, c * .58f, c * .19f, 3f)
-
-        // Small drifts soften only short grid sections between intersections.
-        drift(left + c * 2.48f, top + c * 2f, c * .31f, c * .105f, 4f)
-        drift(left + c * 5.58f, top + c * 7f, c * .34f, c * .10f, 5f)
-        drift(left + c * 6.48f, top + c * 4.48f, c * .27f, c * .09f, 6f)
-
-        canvas.restoreToCount(save)
-    }
 
     private fun drawPiece(canvas: Canvas, p: Piece, x: Float, y: Float) {
         pieceFill.shader = LinearGradient(x - cell * .3f, y - cell * .35f, x + cell * .3f, y + cell * .35f,
