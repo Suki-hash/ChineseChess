@@ -34,6 +34,7 @@ private data class ChessTheme(
 class MainActivity : Activity() {
     private val game = XiangqiGame()
     private lateinit var root: FrameLayout
+    private lateinit var bottomNavigation: LinearLayout
     private lateinit var homePage: ScrollView
     private lateinit var homeContent: LinearLayout
     private lateinit var gamePage: LinearLayout
@@ -138,6 +139,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         snowEnabled = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("christmas_snow", false)
+        selectedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getInt("selected_theme", 0).coerceIn(0, themes.lastIndex)
         buildHomePage()
         buildGamePage()
         root = FrameLayout(this).apply {
@@ -157,6 +159,32 @@ class MainActivity : Activity() {
             addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
+            bottomNavigation = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(6), dp(12), dp(8))
+                setBackgroundColor(Color.argb(245, 250, 252, 249))
+                addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
+                addView(navItem("对局", "♟", false) {
+                    if (gamePage.visibility != View.VISIBLE) {
+                        if (mode != "局域网") {
+                            gameEpoch++
+                            stopPondering()
+                            game.reset()
+                            board.localSide = if (mode == "同机双人") 0 else 1
+                            board.isEnabled = true
+                            board.invalidate()
+                            updateStatus()
+                        }
+                        showGamePage()
+                        startPondering()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(54), 1f))
+                addView(navItem("设置", "⚙", false) {
+                    startActivity(android.content.Intent(this@MainActivity, SettingsActivity::class.java))
+                }, LinearLayout.LayoutParams(0, dp(54), 1f))
+            }
+            addView(bottomNavigation, FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM))
         }
         setContentView(root)
         showHomePage()
@@ -173,6 +201,8 @@ class MainActivity : Activity() {
         }
         homePage = ScrollView(this).apply {
             isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(76))
             clipToPadding = false
             addView(homeContent, FrameLayout.LayoutParams(-1, -2))
         }
@@ -291,6 +321,8 @@ class MainActivity : Activity() {
             })
         }
         homeContent.addView(themeRow, LinearLayout.LayoutParams(-1, -2))
+        homeContent.getChildAt(homeContent.childCount - 2).visibility = View.GONE
+        themeRow.visibility = View.GONE
 
         lanPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -531,6 +563,7 @@ class MainActivity : Activity() {
 
     private fun showHomePage() {
         homePage.visibility = View.VISIBLE
+        if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.VISIBLE
         gamePage.visibility = View.GONE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         applyTheme()
@@ -538,6 +571,7 @@ class MainActivity : Activity() {
 
     private fun showGamePage() {
         homePage.visibility = View.GONE
+        if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.GONE
         gamePage.visibility = View.VISIBLE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = View.GONE
         if (::snowOverlay.isInitialized) {
@@ -704,8 +738,28 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         setOnClickListener {
             selectedTheme = index
+            getSharedPreferences("appearance", MODE_PRIVATE).edit().putInt("selected_theme", index).apply()
             applyTheme()
             homeStatus.text = "棋盘主题：${theme.name}"
+        }
+    }
+
+    private fun navItem(title: String, glyph: String, selected: Boolean, action: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            addView(label(glyph, 21f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), true))
+            addView(label(title, 11f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), selected))
+            setOnClickListener { action() }
+        }
+
+    override fun onResume() {
+        super.onResume()
+        if (::root.isInitialized) {
+            selectedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getInt("selected_theme", selectedTheme).coerceIn(0, themes.lastIndex)
+            applyTheme()
         }
     }
 
