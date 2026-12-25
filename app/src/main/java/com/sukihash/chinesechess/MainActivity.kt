@@ -512,7 +512,21 @@ class MainActivity : Activity() {
         }
         board = BoardView(this, game) { move ->
             cancelHint()
-            if (mode == "局域网") lan.send(move)
+            if (mode == "局域网" && !lan.send(move)) {
+                val rolledBack = game.undoLast()
+                board.invalidate()
+                board.isEnabled = false
+                val failureMessage = if (rolledBack) {
+                    "棋步发送失败，已撤销本地走棋。连接已中断，请重新连接"
+                } else {
+                    "棋步发送失败，棋局状态无法确认，请重新连接"
+                }
+                status.text = failureMessage
+                modeInfo.text = "局域网联机 · 连接已断开"
+                homeStatus.text = failureMessage
+                Log.e("XiangqiLAN", "failed to send local move; rollback=$rolledBack move=$move")
+                return@BoardView
+            }
             board.animateLastMove()
             updateStatus()
             if (mode == "人机" && !game.redTurn && !game.finished) {
