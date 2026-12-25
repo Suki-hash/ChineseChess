@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 
@@ -344,7 +345,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
-        listOf("简单", "普通", "困难", "专家", "大师", "极限").forEachIndexed { index, name ->
+        listOf("简单", "普通", "困难", "专家", "大师", "极限", "宗师").forEachIndexed { index, name ->
             difficultyRow.addView(difficultyButton(index + 1, name), LinearLayout.LayoutParams(0, dp(38), 1f))
         }
         homeContent.addView(difficultyRow, LinearLayout.LayoutParams(-1, -2))
@@ -504,7 +505,7 @@ class MainActivity : Activity() {
             board.animateLastMove()
             updateStatus()
             if (mode == "人机" && !game.redTurn && !game.finished) {
-                val predictedReply = if (aiDifficulty == 6) ponderResults.remove(move) else null
+                val predictedReply = if (aiDifficulty >= 6) ponderResults.remove(move) else null
                 stopPondering()
                 status.text = "电脑思考中…"
                 board.isEnabled = false
@@ -525,7 +526,7 @@ class MainActivity : Activity() {
                         if (searchEpoch != gameEpoch || mode != "人机" || isFinishing || isDestroyed) return@post
                         if (ai != null && !game.finished && !game.redTurn && game.play(ai)) {
                             board.animateLastMove()
-                            if (aiDifficulty == 6 && !game.finished) startPondering()
+                            if (aiDifficulty >= 6 && !game.finished) startPondering()
                         }
                         board.setThinking(false)
                         aiThinking = false
@@ -929,11 +930,12 @@ class MainActivity : Activity() {
 
     private fun startPondering() {
         stopPondering()
-        if (mode != "人机" || aiDifficulty != 6 || !game.redTurn || game.finished) return
+        if (mode != "人机" || aiDifficulty < 6 || !game.redTurn || game.finished) return
         val token = ponderEpoch
         val snapshot = game.copyForAnalysis()
         val worker = Thread {
-            snapshot.ponderResponses(maxCandidates = 3, perCandidateBudgetMs = 350L) { humanMove, reply ->
+            snapshot.ponderResponses(difficulty = aiDifficulty, maxCandidates = 3,
+                perCandidateBudgetMs = if (aiDifficulty >= 7) 550L else 400L) { humanMove, reply ->
                 if (token == ponderEpoch && !Thread.currentThread().isInterrupted) {
                     ponderResults[humanMove] = reply
                 }
@@ -1051,7 +1053,7 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         setOnClickListener {
             aiDifficulty = level
-            if (level == 6) startPondering() else stopPondering()
+            if (level >= 6) startPondering() else stopPondering()
             updateDifficultyUi()
             homeStatus.text = "AI 难度：$name"
         }
