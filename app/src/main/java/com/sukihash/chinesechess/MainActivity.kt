@@ -525,6 +525,10 @@ class MainActivity : Activity() {
         homePage.visibility = View.GONE
         gamePage.visibility = View.VISIBLE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = View.GONE
+        if (::snowOverlay.isInitialized) {
+            snowOverlay.visibility = View.GONE
+            snowOverlay.stopSnow()
+        }
         applyAdaptiveLayout()
         applyTheme()
         board.invalidate()
@@ -715,8 +719,8 @@ class MainActivity : Activity() {
         christmasDecor.visibility = if (selectedTheme == 6 && homePage.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         snowToggle.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         snowToggle.setTextColor(t.text)
-        snowOverlay.visibility = if (selectedTheme == 6 && snowEnabled) View.VISIBLE else View.GONE
-        if (selectedTheme == 6 && snowEnabled) snowOverlay.startSnow() else snowOverlay.stopSnow()
+        snowOverlay.visibility = if (selectedTheme == 6 && snowEnabled && homePage.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        if (selectedTheme == 6 && snowEnabled && homePage.visibility == View.VISIBLE) snowOverlay.startSnow() else snowOverlay.stopSnow()
         snowToggle.isChecked = snowEnabled
         subtitle.text = if (selectedTheme == 6) "MERRY CHRISTMAS  ·  CHINESE CHESS" else "CHINESE CHESS  ·  STRATEGY"
         subtitle.setTextColor(t.muted)
@@ -923,45 +927,139 @@ class MainActivity : Activity() {
     }
 
     private class ChristmasSnowView(context: android.content.Context) : View(context) {
-        private data class Flake(var x: Float, var y: Float, val radius: Float, val speed: Float, val drift: Float)
-        private val flakes = MutableList(42) {
-            Flake(Random.nextFloat(), Random.nextFloat(), 1.2f + Random.nextFloat() * 2.4f,
-                0.0018f + Random.nextFloat() * 0.0032f, (Random.nextFloat() - .5f) * .0012f)
+        private data class Flake(
+            var x: Float,
+            var y: Float,
+            val size: Float,
+            val speed: Float,
+            val sway: Float,
+            val phase: Float,
+            var angle: Float,
+            val rotationSpeed: Float,
+            val alpha: Int,
+            val large: Boolean
+        )
+
+        private val density = resources.displayMetrics.density
+        private val flakes = buildList {
+            repeat(104) {
+                add(Flake(
+                    Random.nextFloat(), Random.nextFloat(),
+                    1.0f + Random.nextFloat() * 1.5f,
+                    22f + Random.nextFloat() * 34f,
+                    5f + Random.nextFloat() * 13f,
+                    Random.nextFloat() * 6.28f,
+                    Random.nextFloat() * 360f,
+                    (Random.nextFloat() - .5f) * 24f,
+                    55 + Random.nextInt(65), false
+                ))
+            }
+            repeat(8) {
+                add(Flake(
+                    Random.nextFloat(), Random.nextFloat(),
+                    5.5f + Random.nextFloat() * 7f,
+                    14f + Random.nextFloat() * 20f,
+                    9f + Random.nextFloat() * 17f,
+                    Random.nextFloat() * 6.28f,
+                    Random.nextFloat() * 360f,
+                    (Random.nextFloat() - .5f) * 17f,
+                    105 + Random.nextInt(55), true
+                ))
+            }
         }
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 250, 235)
-            alpha = 190
+
+        private val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(239, 249, 250)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            style = Paint.Style.STROKE
+        }
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(220, 241, 245)
             style = Paint.Style.FILL
         }
         private var running = false
+        private var lastFrameNanos = 0L
+        private var elapsedSeconds = 0f
 
         fun startSnow() {
-            if (running) return
+            if (running || visibility != VISIBLE) return
             running = true
+            lastFrameNanos = 0L
             postInvalidateOnAnimation()
         }
 
         fun stopSnow() {
             running = false
+            lastFrameNanos = 0L
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (!running || width == 0 || height == 0) return
+
+            val now = System.nanoTime()
+            val dt = if (lastFrameNanos == 0L) 1f / 60f
+                else ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, .05f)
+            lastFrameNanos = now
+            elapsedSeconds += dt
+
+            val w = width.toFloat()
+            val h = height.toFloat()
             flakes.forEach { flake ->
-                canvas.drawCircle(flake.x * width, flake.y * height,
-                    flake.radius * resources.displayMetrics.density, paint)
-                flake.y += flake.speed
-                flake.x += flake.drift
-                if (flake.y > 1.03f) {
-                    flake.y = -.03f
+                val swayOffset = kotlin.math.sin(elapsedSeconds * 1.15f + flake.phase) * flake.sway
+                val x = flake.x * w + swayOffset * density
+                val y = flake.y * h
+                drawFlake(canvas, flake, x, y)
+
+                flake.y += flake.speed * dt / h
+                flake.angle = (flake.angle + flake.rotationSpeed * dt) % 360f
+                if (flake.y > 1.04f) {
+                    flake.y = -.04f
                     flake.x = Random.nextFloat()
                 }
-                if (flake.x < -.03f) flake.x = 1.03f
-                if (flake.x > 1.03f) flake.x = -.03f
             }
-            postInvalidateDelayed(32)
+            postInvalidateOnAnimation()
+        }
+
+        private fun drawFlake(canvas: Canvas, flake: Flake, x: Float, y: Float) {
+            val radius = flake.size * density
+            val save = canvas.save()
+            canvas.translate(x, y)
+            canvas.rotate(flake.angle)
+            flakePaint.alpha = flake.alpha
+            flakePaint.strokeWidth = (if (flake.large) 1.05f else .62f) * density
+
+            if (flake.large) {
+                glowPaint.alpha = 15
+                canvas.drawCircle(0f, 0f, radius * 1.45f, glowPaint)
+            }
+
+            for (arm in 0 until 6) {
+                canvas.save()
+                canvas.rotate(arm * 60f)
+                canvas.drawLine(0f, 0f, 0f, radius, flakePaint)
+                if (flake.large) {
+                    val branchStart = radius * .48f
+                    val branchEnd = radius * .76f
+                    val branchLength = radius * .24f
+                    canvas.drawLine(0f, branchStart, -branchLength, branchEnd, flakePaint)
+                    canvas.drawLine(0f, branchStart, branchLength, branchEnd, flakePaint)
+                }
+                canvas.restore()
+            }
+            if (flake.large) {
+                flakePaint.style = Paint.Style.FILL
+                flakePaint.alpha = (flake.alpha * .75f).toInt()
+                canvas.drawCircle(0f, 0f, radius * .11f, flakePaint)
+                flakePaint.style = Paint.Style.STROKE
+            } else {
+                flakePaint.style = Paint.Style.FILL
+                canvas.drawCircle(0f, 0f, radius * .16f, flakePaint)
+                flakePaint.style = Paint.Style.STROKE
+            }
+            canvas.restoreToCount(save)
         }
     }
 
