@@ -20,7 +20,7 @@ import android.util.Log
 data class LanRoom(val name: String, val ip: String, val port: Int, val code: String = "")
 
 class LanManager(
-    private val onMove: (Move) -> Unit,
+    private val onMove: (Move, Long, Long) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onUndoRequest: () -> Unit,
     private val onUndoResponse: (Boolean) -> Unit,
