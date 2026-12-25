@@ -19,6 +19,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.util.Log
@@ -147,14 +148,15 @@ class MainActivity : Activity() {
                 isFocusable = false
             }
             addView(christmasDecor, FrameLayout.LayoutParams(-1, -1))
-            addView(homePage, FrameLayout.LayoutParams(-1, -1))
-            addView(gamePage, FrameLayout.LayoutParams(-1, -1))
             snowOverlay = ChristmasSnowView(this@MainActivity).apply {
-                visibility = if (snowEnabled) View.VISIBLE else View.GONE
+                visibility = View.GONE
                 isClickable = false
                 isFocusable = false
             }
+            // Snow sits between the background artwork and page content so it never covers controls.
             addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
+            addView(homePage, FrameLayout.LayoutParams(-1, -1))
+            addView(gamePage, FrameLayout.LayoutParams(-1, -1))
         }
         setContentView(root)
         showHomePage()
@@ -193,21 +195,34 @@ class MainActivity : Activity() {
         homeContent.addView(header)
 
         christmasBanner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(17), dp(10), dp(10), dp(10))
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(37, 91, 66), Color.rgb(22, 61, 48))
-            ).apply { cornerRadius = dp(16).toFloat() }
+                intArrayOf(Color.rgb(39, 91, 68), Color.rgb(20, 58, 47))
+            ).apply { cornerRadius = dp(18).toFloat() }
         }
-        christmasBanner.addView(label("✦  🎄  ✦  MERRY CHRISTMAS  ✦  🎄  ✦", 13f, Color.rgb(255, 226, 170), true))
-        christmasBanner.addView(label("🔔     🎁     ⭐     🎁     🔔", 21f, Color.rgb(255, 238, 202), true).apply {
-            setPadding(0, dp(5), 0, dp(3))
+        val bannerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bannerText.addView(label("WINTER  ·  2026", 10f, Color.rgb(226, 199, 137), true).apply {
+            letterSpacing = .16f
         })
-        christmasBanner.addView(label("愿每一局都有好棋，也有好心情", 11f, Color.rgb(238, 244, 225), false).apply {
-            setPadding(0, dp(5), 0, 0)
+        bannerText.addView(label("冬日棋局", 25f, Color.rgb(255, 246, 222), true).apply {
+            setPadding(0, dp(3), 0, 0)
         })
+        bannerText.addView(label("愿每一局都有好棋，也有好心情", 11f, Color.rgb(225, 237, 222), false).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+        christmasBanner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
+        val treeIllustration = ImageView(this).apply {
+            setImageResource(R.drawable.christmas_tree)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "圣诞树插画"
+        }
+        christmasBanner.addView(treeIllustration, LinearLayout.LayoutParams(dp(104), dp(116)))
         homeContent.addView(christmasBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
 
         snowToggle = CheckBox(this).apply {
