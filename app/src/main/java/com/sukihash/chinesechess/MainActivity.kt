@@ -407,7 +407,7 @@ class MainActivity : Activity() {
         roomList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lanContent.addView(roomList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         ip = EditText(this).apply {
-            hint = "房主 IP 或 IP:端口"
+            hint = "房主 IP:动态端口（也可搜索局域网房间）"
             setSingleLine(true)
             textSize = 14f
             setPadding(dp(12), 0, dp(12), 0)
@@ -422,8 +422,8 @@ class MainActivity : Activity() {
             game.reset()
             board.invalidate()
             updateModeUi()
+            status.text = "正在创建房间… · 你执红方"
             lan.host()
-            status.text = "等待对方加入 · 你执红方 · 端口 39876"
             showGamePage()
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         netRow.addView(actionButton("手动加入", false) {
