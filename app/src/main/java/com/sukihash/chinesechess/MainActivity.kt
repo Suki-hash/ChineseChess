@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         ChessTheme("薰衣草", Color.rgb(246,241,251), Color.rgb(255,255,255), Color.rgb(130,98,174), Color.rgb(130,119,143), Color.rgb(57,48,69), Color.rgb(239,220,185), Color.rgb(211,181,157), Color.rgb(104,79,111), Color.rgb(133,103,137), Color.rgb(255,249,238), Color.rgb(222,199,181), Color.rgb(133,105,111), Color.rgb(126,99,177)),
         ChessTheme("暖橙", Color.rgb(252,242,232), Color.rgb(255,255,255), Color.rgb(204,111,57), Color.rgb(145,119,103), Color.rgb(67,48,37), Color.rgb(249,220,175), Color.rgb(225,178,125), Color.rgb(119,73,47), Color.rgb(157,95,57), Color.rgb(255,249,232), Color.rgb(227,194,151), Color.rgb(147,101,64), Color.rgb(196,111,57)),
         ChessTheme("夜色", Color.rgb(24,31,39), Color.rgb(36,47,57), Color.rgb(106,174,190), Color.rgb(164,178,188), Color.rgb(239,244,246), Color.rgb(218,190,145), Color.rgb(177,139,99), Color.rgb(77,61,49), Color.rgb(117,88,64), Color.rgb(248,235,207), Color.rgb(211,177,126), Color.rgb(130,83,43), Color.rgb(73,177,142)),
-        ChessTheme("圣诞", Color.rgb(234,243,239), Color.rgb(250,253,250), Color.rgb(181,76,66), Color.rgb(102,128,115), Color.rgb(39,70,57), Color.rgb(248,225,184), Color.rgb(224,184,126), Color.rgb(72,91,64), Color.rgb(190,151,82), Color.rgb(255,250,232), Color.rgb(222,192,143), Color.rgb(145,100,58), Color.rgb(53,151,111))
+        ChessTheme("圣诞", Color.rgb(234,243,239), Color.rgb(250,253,250), Color.rgb(181,76,66), Color.rgb(102,128,115), Color.rgb(39,70,57), Color.rgb(244,226,195), Color.rgb(218,190,148), Color.rgb(105,88,68), Color.rgb(176,143,99), Color.rgb(255,251,235), Color.rgb(224,199,158), Color.rgb(139,101,64), Color.rgb(53,151,111))
     )
 
     private val lan = LanManager({ m -> main.post {
@@ -801,7 +801,7 @@ class MainActivity : Activity() {
             }
         }
         board.setPalette(t.boardTop, t.boardBottom, t.grid, t.border, t.pieceTop, t.pieceBottom,
-            t.pieceEdge, t.hint, t.accent)
+            t.pieceEdge, t.hint, t.accent, selectedTheme == 6)
         board.invalidate()
     }
 
