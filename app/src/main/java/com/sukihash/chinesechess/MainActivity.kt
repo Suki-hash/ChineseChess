@@ -859,6 +859,28 @@ class MainActivity : Activity() {
         updateBottomNavigation(true)
     }
 
+    private fun selectAppIcon(icon: String) {
+        val selectedAlias = if (icon == "miku") "MainActivityMiku" else "MainActivityClassic"
+        val otherAlias = if (icon == "miku") "MainActivityClassic" else "MainActivityMiku"
+        val flags = android.content.pm.PackageManager.DONT_KILL_APP
+        packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(this, "$packageName.$selectedAlias"),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            flags
+        )
+        packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(this, "$packageName.$otherAlias"),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            flags
+        )
+        getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("app_icon", icon).apply()
+        Toast.makeText(this, "应用图标已切换，桌面可能需要片刻刷新", Toast.LENGTH_SHORT).show()
+        if (::settingsPage.isInitialized) {
+            settingsPage.removeAllViews()
+            settingsPage.addView(buildSettingsPage(), FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
     private fun buildSettingsPage(): LinearLayout {
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         val page = LinearLayout(this).apply {
@@ -957,6 +979,17 @@ class MainActivity : Activity() {
             }
         }
         content.addView(themeCard)
+
+        section("应用图标")
+        val iconCard = card()
+        val selectedAppIcon = prefs.getString("app_icon", "classic") ?: "classic"
+        option(iconCard, "经典象棋", if (selectedAppIcon == "classic") "✓ 当前使用 · 深绿棋盘与红色帅棋" else "传统中式棋盘风格") {
+            selectAppIcon("classic")
+        }
+        option(iconCard, "初音未来", if (selectedAppIcon == "miku") "✓ 当前使用 · 青绿色 Miku 主题" else "青绿色双马尾主题图标") {
+            selectAppIcon("miku")
+        }
+        content.addView(iconCard)
 
         section("棋盘材质")
         val materialCard = card()
