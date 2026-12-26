@@ -133,20 +133,24 @@ class MainActivity : Activity() {
                 latch.countDown()
             }
         }
-        if (!latch.await(5, TimeUnit.SECONDS)) {
+        if (!latch.await(30, TimeUnit.SECONDS)) {
             Log.e("XiangqiLAN", "timed out applying incoming move: sequence=$sequence move=$m")
             false
         } else accepted
     }, { s -> main.post {
         Log.i("XiangqiLAN", "status: $s")
         status.text = s
+        if (s == "局域网已连接" || s.startsWith("等待对手连接") || s.startsWith("正在连接")) {
+            LanKeepAliveService.update(this@MainActivity, s)
+        }
         when {
             s == "局域网已连接" -> {
                 board.isEnabled = true
                 homeStatus.text = "局域网已连接，可以开始对局"
             }
             s.startsWith("等待对手连接") || s.startsWith("正在连接") -> board.isEnabled = false
-            s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") || s.contains("关闭连接") -> {
+            s.contains("失败") || s.contains("断开") || s.contains("异常") || s.contains("格式错误") || s.contains("关闭连接") || s.startsWith("心跳超时") -> {
+                LanKeepAliveService.stop(this@MainActivity)
                 awaitingUndoReply = false
                 board.isEnabled = false
                 undoButton.isEnabled = true
@@ -471,6 +475,7 @@ class MainActivity : Activity() {
             board.invalidate()
             updateModeUi()
             status.text = "正在创建房间… · 你执红方"
+            LanKeepAliveService.start(this@MainActivity)
             lan.host()
             showGamePage()
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
@@ -483,6 +488,7 @@ class MainActivity : Activity() {
             board.invalidate()
             updateModeUi()
             status.text = "正在连接房间 · 你执黑方…"
+            LanKeepAliveService.start(this@MainActivity)
             lan.connect(ip.text.toString().trim())
             showGamePage()
         }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
@@ -752,6 +758,7 @@ class MainActivity : Activity() {
             stopPondering()
             if (mode == "局域网") {
                 lan.disconnect()
+                LanKeepAliveService.stop(this@MainActivity)
                 lanRoleChosen = false
                 board.localSide = 1
                 board.isEnabled = false
@@ -1184,6 +1191,7 @@ class MainActivity : Activity() {
             board.invalidate()
             updateModeUi()
             status.text = "正在连接 ${room.ip} · 你执黑方…"
+            LanKeepAliveService.start(this@MainActivity)
             lan.connect(room)
             showGamePage()
         }
@@ -1775,6 +1783,7 @@ class MainActivity : Activity() {
         gameEpoch++
         stopPondering()
         lan.close()
+        LanKeepAliveService.stop(this)
         pikafishEngine?.shutdown()
         pikafishEngine = null
         super.onDestroy()
