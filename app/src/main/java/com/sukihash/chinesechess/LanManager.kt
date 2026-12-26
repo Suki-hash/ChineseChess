@@ -14,6 +14,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 
@@ -409,13 +410,27 @@ class LanManager(
         return true
     }
 
-    fun send(m: Move, positionHash: Long): Boolean = synchronized(writeLock) {
-        val next = sentMoveSequence + 1L
-        val message = "MOVE:$next:${m.fr},${m.fc},${m.tr},${m.tc}:${positionHash.toString(16)}"
-        if (sendRaw(message)) {
-            sentMoveSequence = next
-            true
-        } else false
+    fun send(m: Move, positionHash: Long): Boolean {
+        // BoardView invokes this callback on the UI thread. Perform the socket write
+        // on the LAN executor so Android never sees network I/O on the main thread.
+        val task = io.submit<Boolean> {
+            synchronized(writeLock) {
+                val next = sentMoveSequence + 1L
+                val message = "MOVE:$next:${m.fr},${m.fc},${m.tr},${m.tc}:${positionHash.toString(16)}"
+                if (sendRawBlocking(message)) {
+                    sentMoveSequence = next
+                    true
+                } else false
+            }
+        }
+        return try {
+            task.get(5, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            task.cancel(true)
+            failSynchronization("棋步发送超时或失败，请重新连接")
+            Log.e(logTag, "MOVE send task failed", e)
+            false
+        }
     }
 
     fun failSynchronization(reason: String) {
@@ -426,7 +441,20 @@ class LanManager(
         try { socket?.close() } catch (_: Exception) {}
     }
 
-    private fun sendRaw(message: String): Boolean = synchronized(writeLock) {
+    private fun sendRaw(message: String): Boolean {
+        // Also covers UI-triggered control messages and listener replies such as PONG.
+        val task = io.submit<Boolean> { sendRawBlocking(message) }
+        return try {
+            task.get(5, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            task.cancel(true)
+            Log.e(logTag, "send task failed: $message", e)
+            failSynchronization("发送超时或失败：连接可能已断开")
+            false
+        }
+    }
+
+    private fun sendRawBlocking(message: String): Boolean = synchronized(writeLock) {
         val out = writer ?: run {
             Log.w(logTag, "send rejected, no active writer: $message")
             return@synchronized false
