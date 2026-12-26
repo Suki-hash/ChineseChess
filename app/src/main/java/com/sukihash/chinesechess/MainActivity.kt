@@ -1170,7 +1170,7 @@ class MainActivity : Activity() {
             setPadding(dp(17), dp(16), dp(17), dp(17))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(t.accent, t.accent and 0xDDFFFFFF)
+                intArrayOf(t.accent, t.accent and 0xDDFFFFFF.toInt())
             ).apply { cornerRadius = dp(18).toFloat() }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
             isClickable = true
