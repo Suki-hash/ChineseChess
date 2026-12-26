@@ -2,13 +2,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <application android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="@string/app_name" android:allowBackup="false" android:supportsRtl="true">
+    <application android:icon="@drawable/ic_launcher_classic" android:roundIcon="@drawable/ic_launcher_classic" android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="@string/app_name" android:allowBackup="false" android:supportsRtl="true">
         <service
             android:name=".LanKeepAliveService"
             android:enabled="true"
             android:exported="false" />
         <activity
             android:name=".MainActivity"
+            android:icon="@drawable/ic_launcher_classic"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false" />
         <activity-alias
