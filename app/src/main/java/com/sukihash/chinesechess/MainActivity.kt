@@ -242,22 +242,22 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 val floating = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("floating_bottom_bar", true)
-                setPadding(dp(12), dp(6), dp(12), dp(8))
+                setPadding(dp(10), dp(3), dp(10), dp(4))
                 background = GradientDrawable().apply {
                     setColor(Color.argb(248, 250, 252, 249))
                     cornerRadius = dp(if (floating) 30 else 0).toFloat()
                     if (floating) setStroke(dp(1), Color.rgb(214, 226, 218))
                 }
                 elevation = if (floating) dp(9).toFloat() else 0f
-                addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
-                addView(navItem("设置", "⚙", false) { showSettingsPage() }, LinearLayout.LayoutParams(0, dp(54), 1f))
+                addView(navItem("首页", "⌂", true) { showHomePage() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+                addView(navItem("设置", "⚙", false) { showSettingsPage() }, LinearLayout.LayoutParams(0, dp(46), 1f))
             }
             val floatingNav = getSharedPreferences("appearance", MODE_PRIVATE).getBoolean("floating_bottom_bar", true)
-            val navParams = FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM).apply {
+            val navParams = FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM).apply {
                 if (floatingNav) {
-                    leftMargin = dp(28)
-                    rightMargin = dp(28)
-                    bottomMargin = dp(12)
+                    leftMargin = dp(34)
+                    rightMargin = dp(34)
+                    bottomMargin = dp(10)
                 }
             }
             addView(bottomNavigation, navParams)
@@ -854,10 +854,10 @@ class MainActivity : Activity() {
             })
         }
         page.addView(header)
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { clipToPadding = false }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(24))
+            setPadding(dp(20), dp(8), dp(20), dp(92))
         }
         fun section(title: String) {
             content.addView(TextView(this).apply {
@@ -1088,7 +1088,7 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             clipToPadding = false
-            setPadding(dp(20), dp(8), dp(20), dp(28))
+            setPadding(dp(20), dp(8), dp(20), dp(92))
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1518,8 +1518,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
-            addView(label(glyph, 21f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), true))
-            addView(label(title, 11f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), selected))
+            addView(label(glyph, 19f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), true))
+            addView(label(title, 10f, if (selected) Color.rgb(55, 125, 94) else Color.rgb(112, 125, 118), selected))
             tag = if (title == "首页") "home" else "settings"
             setOnClickListener { action() }
         }
