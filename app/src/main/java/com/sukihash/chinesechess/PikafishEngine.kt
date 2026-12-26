@@ -26,6 +26,7 @@ internal class PikafishEngine(context: Context) {
     private var process: Process? = null
     private var writer: BufferedWriter? = null
     private var networkVerified = false
+    @Volatile private var supportsSkillLevel = false
 
     fun chooseMove(
         position: XiangqiGame,
@@ -68,7 +69,11 @@ internal class PikafishEngine(context: Context) {
             outputLines.clear()
             send("setoption name Threads value $threads")
             send("setoption name Hash value $hashMb")
-            send("setoption name Skill Level value $skillLevel")
+            if (supportsSkillLevel) {
+                send("setoption name Skill Level value $skillLevel")
+            } else {
+                Log.w("Pikafish", "当前引擎未声明 Skill Level，难度仅由思考时间控制")
+            }
             send("ucinewgame")
             send("isready")
             if (awaitLine("readyok", 10_000L) == null) {
@@ -155,6 +160,7 @@ internal class PikafishEngine(context: Context) {
             throw IOException("当前 APK 未包含可运行的 ARM64 Pikafish 引擎")
         }
 
+        supportsSkillLevel = false
         val started = ProcessBuilder(executable.absolutePath)
             .directory(network.parentFile)
             .start()
@@ -167,6 +173,9 @@ internal class PikafishEngine(context: Context) {
                 BufferedReader(InputStreamReader(started.inputStream, Charsets.UTF_8)).use { reader ->
                     while (true) {
                         val line = reader.readLine() ?: break
+                        if (line.trim().startsWith("option name Skill Level ")) {
+                            supportsSkillLevel = true
+                        }
                         outputLines.offer(line.trim())
                     }
                 }
