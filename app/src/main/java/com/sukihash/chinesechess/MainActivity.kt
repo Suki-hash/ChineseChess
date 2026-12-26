@@ -100,35 +100,44 @@ class MainActivity : Activity() {
         ChessTheme("圣诞", Color.rgb(234,243,239), Color.rgb(250,253,250), Color.rgb(181,76,66), Color.rgb(102,128,115), Color.rgb(39,70,57), Color.rgb(244,226,195), Color.rgb(218,190,148), Color.rgb(105,88,68), Color.rgb(176,143,99), Color.rgb(255,251,235), Color.rgb(224,199,158), Color.rgb(139,101,64), Color.rgb(53,151,111))
     )
 
-    private val lan: LanManager by lazy { LanManager({ m, sequence, expectedHash -> main.post {
-        try {
-            if (mode != "局域网") {
-                Log.w("XiangqiLAN", "discard incoming move outside LAN mode: $m")
-                return@post
-            }
-            if (game.play(m)) {
-                val actualHash = game.positionHash()
-                if (actualHash != expectedHash) {
-                    Log.e("XiangqiLAN", "position hash mismatch at move $sequence expected=$expectedHash actual=$actualHash")
+    private val lan: LanManager by lazy { LanManager({ m, sequence, expectedHash ->
+        val latch = CountDownLatch(1)
+        var accepted = false
+        main.post {
+            try {
+                if (mode != "局域网") {
+                    Log.w("XiangqiLAN", "discard incoming move outside LAN mode: $m")
+                } else if (game.play(m)) {
+                    val actualHash = game.positionHash()
+                    if (actualHash == expectedHash) {
+                        board.animateLastMove()
+                        updateStatus()
+                        accepted = true
+                    } else {
+                        Log.e("XiangqiLAN", "position hash mismatch at move $sequence expected=$expectedHash actual=$actualHash")
+                        board.isEnabled = false
+                        lan.failSynchronization("局面校验失败（第 $sequence 步），已停止对局，请重新连接")
+                    }
+                } else {
+                    Log.e("XiangqiLAN", "rejected incoming move: $m redTurn=${game.redTurn}")
+                    status.text = "收到不合法棋步，棋局可能不同步，请重新连接"
                     board.isEnabled = false
-                    lan.failSynchronization("局面校验失败（第 $sequence 步），已停止对局，请重新连接")
-                    return@post
+                    lan.failSynchronization("收到不合法棋步，已停止对局，请重新连接")
                 }
-                board.animateLastMove()
-                updateStatus()
-            } else {
-                Log.e("XiangqiLAN", "rejected incoming move: $m redTurn=${game.redTurn}")
-                status.text = "收到不合法棋步，棋局可能不同步，请重新连接"
+            } catch (e: Exception) {
+                Log.e("XiangqiLAN", "failed to apply incoming move: $m", e)
+                status.text = "处理对方棋步失败：${e.message ?: "未知错误"}"
                 board.isEnabled = false
-                lan.failSynchronization("收到不合法棋步，已停止对局，请重新连接")
+                lan.failSynchronization("处理对方棋步失败，已停止对局，请重新连接")
+            } finally {
+                latch.countDown()
             }
-        } catch (e: Exception) {
-            Log.e("XiangqiLAN", "failed to apply incoming move: $m", e)
-            status.text = "处理对方棋步失败：${e.message ?: "未知错误"}"
-            board.isEnabled = false
-            lan.failSynchronization("处理对方棋步失败，已停止对局，请重新连接")
         }
-    } }, { s -> main.post {
+        if (!latch.await(5, TimeUnit.SECONDS)) {
+            Log.e("XiangqiLAN", "timed out applying incoming move: sequence=$sequence move=$m")
+            false
+        } else accepted
+    }, { s -> main.post {
         Log.i("XiangqiLAN", "status: $s")
         status.text = s
         when {
