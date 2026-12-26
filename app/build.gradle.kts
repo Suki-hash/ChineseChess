@@ -20,6 +20,19 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+            resValue("string", "app_name", "中国象棋")
+        }
+        create("hintLan") {
+            dimension = "edition"
+            applicationIdSuffix = ".lanhint"
+            versionNameSuffix = "-lan-hint"
+            resValue("string", "app_name", "中国象棋·联机提示版")
+        }
+    }
     signingConfigs {
         create("release") {
             if (hasReleaseSigning) {
