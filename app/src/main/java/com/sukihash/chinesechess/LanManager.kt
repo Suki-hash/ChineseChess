@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 
@@ -30,6 +32,9 @@ class LanManager(
     private val onSnapshot: (List<Move>, Long) -> Boolean
 ) {
     private val io = Executors.newCachedThreadPool()
+    private val heartbeatExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+    @Volatile private var heartbeatTask: ScheduledFuture<*>? = null
+    @Volatile private var lastPongAt = 0L
     @Volatile private var server: ServerSocket? = null
     @Volatile private var socket: Socket? = null
     @Volatile private var writer: PrintWriter? = null
@@ -293,6 +298,7 @@ class LanManager(
             writer = out
             connected = true
             localClosing = false
+            startHeartbeat(peer)
             Log.i(logTag, "handshake complete peer=${peer.inetAddress.hostAddress}:${peer.port}")
             onStatus("局域网已连接")
             io.execute { listen(peer, input) }
@@ -351,7 +357,10 @@ class LanManager(
                         }
                     }
                     line == "PING" -> sendRaw("PONG")
-                    line == "PONG" -> Unit
+                    line == "PONG" -> {
+                        lastPongAt = System.currentTimeMillis()
+                        Log.d(logTag, "heartbeat pong received")
+                    }
                     else -> Log.w(logTag, "unknown protocol message: $line")
                 }
             }
@@ -364,6 +373,7 @@ class LanManager(
             Log.e(logTag, "listener failed; peerClosed=${peer.isClosed}; reason=$closeReason", e)
         } finally {
             if (socket === peer) {
+                stopHeartbeat()
                 connected = false
                 socket = null
                 writer = null
@@ -434,6 +444,7 @@ class LanManager(
     }
 
     fun failSynchronization(reason: String) {
+        stopHeartbeat()
         localCloseReason = reason
         connected = false
         Log.e(logTag, "synchronization failed: $reason")
@@ -480,11 +491,35 @@ class LanManager(
         }
     }
 
+    private fun startHeartbeat(peer: Socket) {
+        stopHeartbeat()
+        lastPongAt = System.currentTimeMillis()
+        heartbeatTask = heartbeatExecutor.scheduleAtFixedRate({
+            if (!connected || socket !== peer || peer.isClosed) {
+                stopHeartbeat()
+                return@scheduleAtFixedRate
+            }
+            val elapsed = System.currentTimeMillis() - lastPongAt
+            if (elapsed > 45_000L) {
+                Log.e(logTag, "heartbeat timeout: no PONG for ${elapsed}ms")
+                failSynchronization("心跳超时：对方或网络长时间无响应，请重新连接")
+                return@scheduleAtFixedRate
+            }
+            Log.d(logTag, "heartbeat ping")
+            sendRawBlocking("PING")
+        }, 15, 15, TimeUnit.SECONDS)
+    }
+
+    private fun stopHeartbeat() {
+        heartbeatTask?.cancel(false)
+        heartbeatTask = null
+    }
     fun requestUndo(): Boolean = connected && sendRaw("UNDO_REQUEST")
     fun respondUndo(accepted: Boolean): Boolean = sendRaw(if (accepted) "UNDO_ACCEPT" else "UNDO_REJECT")
     fun isConnected(): Boolean = connected
 
     private fun closeConnection() {
+        stopHeartbeat()
         localClosing = true
         connected = false
         Log.i(logTag, "local close requested")
@@ -501,5 +536,6 @@ class LanManager(
     fun close() {
         closeConnection()
         io.shutdownNow()
+        heartbeatExecutor.shutdownNow()
     }
 }
