@@ -928,6 +928,8 @@ class MainActivity : Activity() {
                 prefs.edit().putInt("selected_theme", index).apply()
                 selectedTheme = index
                 applyTheme()
+                applyWallpaper()
+                applyBoardImage()
                 settingsPage.removeAllViews()
                 settingsPage.addView(buildSettingsPage(), FrameLayout.LayoutParams(-1, -1))
             }
@@ -990,7 +992,7 @@ class MainActivity : Activity() {
             }
             startActivityForResult(intent, 4103)
         }
-        option(boardImageCard, "恢复默认木质棋盘", "移除自定义棋盘图片") {
+        option(boardImageCard, "恢复主题默认棋盘", "移除自定义图片；圣诞主题会恢复圣诞棋盘") {
             prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
             java.io.File(filesDir, "board-image").delete()
             board.setBoardImage(null)
@@ -1663,14 +1665,23 @@ class MainActivity : Activity() {
         val uri = path?.let { android.net.Uri.fromFile(java.io.File(it)) }
             ?: legacyUri?.let { android.net.Uri.parse(it) }
         try {
-            if (path != null) board.setBoardImageFile(java.io.File(path))
-            else board.setBoardImage(uri)
+            when {
+                path != null -> board.setBoardImageFile(java.io.File(path))
+                uri != null -> board.setBoardImage(uri)
+                selectedTheme == 6 -> board.setBoardImageResource(R.drawable.christmas_board)
+                else -> board.setBoardImage(null)
+            }
             board.setGridVisible(prefs.getBoolean("board_grid_visible", true))
         } catch (e: Exception) {
             Log.e("BoardImage", "Unable to restore board image", e)
             prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
             java.io.File(filesDir, "board-image").delete()
-            board.setBoardImage(null)
+            if (selectedTheme == 6) {
+                runCatching { board.setBoardImageResource(R.drawable.christmas_board) }
+                    .onFailure { board.setBoardImage(null) }
+            } else {
+                board.setBoardImage(null)
+            }
         }
     }
 
@@ -1679,16 +1690,20 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         val uri = prefs.getString("wallpaper_uri", null)
         wallpaperView.alpha = (prefs.getInt("wallpaper_opacity", 100) / 100f).coerceIn(.15f, 1f)
-        if (uri.isNullOrBlank()) {
-            wallpaperView.setImageDrawable(null)
-            wallpaperView.visibility = View.GONE
-            return
+        if (!uri.isNullOrBlank()) {
+            try {
+                wallpaperView.setImageURI(android.net.Uri.parse(uri))
+                wallpaperView.visibility = if (wallpaperView.drawable != null) View.VISIBLE else View.GONE
+                return
+            } catch (e: Exception) {
+                Log.w("Wallpaper", "Unable to load selected wallpaper; falling back to theme default", e)
+            }
         }
-        try {
-            wallpaperView.setImageURI(android.net.Uri.parse(uri))
-            wallpaperView.visibility = if (wallpaperView.drawable != null) View.VISIBLE else View.GONE
-        } catch (e: Exception) {
-            Log.w("Wallpaper", "Unable to load selected wallpaper", e)
+        if (selectedTheme == 6) {
+            wallpaperView.setImageResource(R.drawable.christmas_wallpaper)
+            wallpaperView.visibility = View.VISIBLE
+        } else {
+            wallpaperView.setImageDrawable(null)
             wallpaperView.visibility = View.GONE
         }
     }
