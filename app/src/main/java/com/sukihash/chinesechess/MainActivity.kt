@@ -804,35 +804,57 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private var activePage: View? = null
+
+    /**
+     * Cross-fades pages with a small directional slide. The navigation bar is
+     * deliberately kept outside this transition so it remains visually stable.
+     */
+    private fun transitionToPage(target: View, pages: List<View>, direction: Float = 1f) {
+        val current = activePage ?: pages.firstOrNull { it.visibility == View.VISIBLE }
+        if (current === target && target.visibility == View.VISIBLE) return
+
+        pages.forEach { page ->
+            page.animate().cancel()
+            if (page !== target) {
+                page.visibility = View.GONE
+                page.alpha = 1f
+                page.translationX = 0f
+            }
+        }
+
+        target.visibility = View.VISIBLE
+        target.alpha = 0f
+        target.translationX = dp(18) * direction
+        target.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(230L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+        activePage = target
+    }
+
     private fun showHomePage() {
-        homePage.visibility = View.VISIBLE
-        if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
-        if (::aboutPage.isInitialized) aboutPage.visibility = View.GONE
+        transitionToPage(homePage, listOf(homePage, gamePage, settingsPage, aboutPage), -1f)
         if (::bottomNavigation.isInitialized) {
             bottomNavigation.visibility = View.VISIBLE
             updateBottomNavigation(false)
         }
-        gamePage.visibility = View.GONE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = if (selectedTheme == 6) View.VISIBLE else View.GONE
         applyTheme()
     }
 
     private fun showSettingsPage() {
-        homePage.visibility = View.GONE
-        gamePage.visibility = View.GONE
-        settingsPage.visibility = View.VISIBLE
-        if (::aboutPage.isInitialized) aboutPage.visibility = View.GONE
+        transitionToPage(settingsPage, listOf(homePage, gamePage, settingsPage, aboutPage))
         bottomNavigation.visibility = View.VISIBLE
         updateBottomNavigation(true)
     }
 
     private fun showAboutPage() {
-        homePage.visibility = View.GONE
-        gamePage.visibility = View.GONE
-        settingsPage.visibility = View.GONE
         aboutPage.removeAllViews()
         aboutPage.addView(buildAboutPage(), FrameLayout.LayoutParams(-1, -1))
-        aboutPage.visibility = View.VISIBLE
+        transitionToPage(aboutPage, listOf(homePage, gamePage, settingsPage, aboutPage))
         bottomNavigation.visibility = View.VISIBLE
         updateBottomNavigation(true)
     }
@@ -1299,11 +1321,8 @@ class MainActivity : Activity() {
     }
 
     private fun showGamePage() {
-        homePage.visibility = View.GONE
-        if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
-        if (::aboutPage.isInitialized) aboutPage.visibility = View.GONE
+        transitionToPage(gamePage, listOf(homePage, gamePage, settingsPage, aboutPage))
         if (::bottomNavigation.isInitialized) bottomNavigation.visibility = View.GONE
-        gamePage.visibility = View.VISIBLE
         if (::christmasDecor.isInitialized) christmasDecor.visibility = View.GONE
         if (::snowOverlay.isInitialized) {
             snowOverlay.visibility = View.GONE
