@@ -38,6 +38,7 @@ class LanManager(
     private val discovered = ConcurrentHashMap.newKeySet<String>()
     private val discoveryPort = 39877
     @Volatile private var localClosing = false
+    @Volatile private var localCloseReason: String? = null
     private val writeLock = Any()
     private val logTag = "XiangqiLAN"
     private val random = SecureRandom()
@@ -286,6 +287,7 @@ class LanManager(
             sentMoveSequence = snapshot.first.size.toLong()
             receivedMoveSequence = snapshot.first.size.toLong()
             peer.soTimeout = 0
+            localCloseReason = null
             socket = peer
             writer = out
             connected = true
@@ -353,8 +355,12 @@ class LanManager(
                 }
             }
         } catch (e: Exception) {
-            closeReason = "联机连接异常：${e.message ?: e.javaClass.simpleName}"
-            Log.e(logTag, "listener failed", e)
+            closeReason = if (peer.isClosed && !localCloseReason.isNullOrBlank()) {
+                localCloseReason!!
+            } else {
+                "联机连接异常：${e.message ?: e.javaClass.simpleName}"
+            }
+            Log.e(logTag, "listener failed; peerClosed=${peer.isClosed}; reason=$closeReason", e)
         } finally {
             if (socket === peer) {
                 connected = false
@@ -369,14 +375,32 @@ class LanManager(
 
     private fun parseMove(value: String): Boolean {
         val parts = value.split(":")
-        if (parts.size != 3) return false
-        val sequence = parts[0].toLongOrNull() ?: return false
-        val expectedHash = parts[2].toLongOrNull(16) ?: return false
+        if (parts.size != 3) {
+            Log.e(logTag, "MOVE rejected: expected 3 fields, got ${parts.size}")
+            return false
+        }
+        val sequence = parts[0].toLongOrNull() ?: run {
+            Log.e(logTag, "MOVE rejected: invalid sequence ${parts[0]}")
+            return false
+        }
+        val expectedHash = parts[2].toLongOrNull(16) ?: run {
+            Log.e(logTag, "MOVE rejected: invalid hash ${parts[2]}")
+            return false
+        }
         val p = parts[1].split(",").map { it.toIntOrNull() }
-        if (p.size != 4 || p.any { it == null }) return false
-        if (sequence != receivedMoveSequence + 1L) return false
+        if (p.size != 4 || p.any { it == null }) {
+            Log.e(logTag, "MOVE rejected: invalid coordinates ${parts[1]}")
+            return false
+        }
+        if (sequence != receivedMoveSequence + 1L) {
+            Log.e(logTag, "MOVE rejected: sequence mismatch received=$receivedMoveSequence incoming=$sequence")
+            return false
+        }
         val move = Move(p[0]!!, p[1]!!, p[2]!!, p[3]!!)
-        if (move.fr !in 0..9 || move.tr !in 0..9 || move.fc !in 0..8 || move.tc !in 0..8) return false
+        if (move.fr !in 0..9 || move.tr !in 0..9 || move.fc !in 0..8 || move.tc !in 0..8) {
+            Log.e(logTag, "MOVE rejected: coordinates out of range $move")
+            return false
+        }
         receivedMoveSequence = sequence
         onMove(move, sequence, expectedHash)
         return true
@@ -392,7 +416,9 @@ class LanManager(
     }
 
     fun failSynchronization(reason: String) {
+        localCloseReason = reason
         connected = false
+        Log.e(logTag, "synchronization failed: $reason")
         onStatus(reason)
         try { socket?.close() } catch (_: Exception) {}
     }
@@ -407,15 +433,17 @@ class LanManager(
             out.println(message)
             if (out.checkError()) {
                 connected = false
+                localCloseReason = "发送失败：TCP 写入失败，请重新连接"
                 Log.e(logTag, "socket writer reported an error for: $message")
-                onStatus("发送失败：TCP 写入失败，请重新连接")
+                onStatus(localCloseReason!!)
                 try { socket?.close() } catch (_: Exception) {}
                 false
             } else true
         } catch (e: Exception) {
             connected = false
+            localCloseReason = "发送失败：${e.message ?: "连接可能已断开"}"
             Log.e(logTag, "send failed: $message", e)
-            onStatus("发送失败：${e.message ?: "连接可能已断开"}")
+            onStatus(localCloseReason!!)
             try { socket?.close() } catch (_: Exception) {}
             false
         }
