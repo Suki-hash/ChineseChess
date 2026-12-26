@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var homeContent: LinearLayout
     private lateinit var gamePage: LinearLayout
     private lateinit var settingsPage: LinearLayout
+    private lateinit var aboutPage: LinearLayout
     private lateinit var gameBody: LinearLayout
     private lateinit var gameSidePanel: LinearLayout
     private lateinit var boardFrame: LinearLayout
@@ -235,6 +236,8 @@ class MainActivity : Activity() {
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
             settingsPage = buildSettingsPage()
             addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
+            aboutPage = buildAboutPage().apply { visibility = View.GONE }
+            addView(aboutPage, FrameLayout.LayoutParams(-1, -1))
             bottomNavigation = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -270,7 +273,9 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        if (::gamePage.isInitialized && gamePage.visibility == View.VISIBLE) {
+        if (::aboutPage.isInitialized && aboutPage.visibility == View.VISIBLE) {
+            showSettingsPage()
+        } else if (::gamePage.isInitialized && gamePage.visibility == View.VISIBLE) {
             confirmExitGame()
         } else {
             super.onBackPressed()
@@ -802,6 +807,7 @@ class MainActivity : Activity() {
     private fun showHomePage() {
         homePage.visibility = View.VISIBLE
         if (::settingsPage.isInitialized) settingsPage.visibility = View.GONE
+        if (::aboutPage.isInitialized) aboutPage.visibility = View.GONE
         if (::bottomNavigation.isInitialized) {
             bottomNavigation.visibility = View.VISIBLE
             updateBottomNavigation(false)
@@ -815,6 +821,18 @@ class MainActivity : Activity() {
         homePage.visibility = View.GONE
         gamePage.visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
+        if (::aboutPage.isInitialized) aboutPage.visibility = View.GONE
+        bottomNavigation.visibility = View.VISIBLE
+        updateBottomNavigation(true)
+    }
+
+    private fun showAboutPage() {
+        homePage.visibility = View.GONE
+        gamePage.visibility = View.GONE
+        settingsPage.visibility = View.GONE
+        aboutPage.removeAllViews()
+        aboutPage.addView(buildAboutPage(), FrameLayout.LayoutParams(-1, -1))
+        aboutPage.visibility = View.VISIBLE
         bottomNavigation.visibility = View.VISIBLE
         updateBottomNavigation(true)
     }
@@ -1023,9 +1041,191 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(2), dp(8), dp(7))
         })
         content.addView(displayCard)
+
+        section("关于")
+        val aboutCard = card()
+        option(aboutCard, "关于中国象棋", "项目介绍、版本信息与 GitHub 地址") {
+            showAboutPage()
+        }
+        content.addView(aboutCard)
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return page
+    }
+
+
+    private fun buildAboutPage(): LinearLayout {
+        val t = themes[selectedTheme]
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(16), dp(22), dp(12))
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 32f
+            gravity = Gravity.CENTER
+            setTextColor(t.text)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(8), 0, dp(14), 0)
+            setOnClickListener { showSettingsPage() }
+        }
+        header.addView(back, LinearLayout.LayoutParams(dp(42), dp(44)))
+        header.addView(TextView(this).apply {
+            text = "关于"
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(t.text)
+        })
+        page.addView(header)
+
+        val scroll = ScrollView(this).apply {
+            clipToPadding = false
+            setPadding(dp(20), dp(8), dp(20), dp(28))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val appCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(28), dp(20), dp(24))
+            background = rounded(t.panel, 20)
+        }
+        appCard.addView(TextView(this).apply {
+            text = "♟"
+            textSize = 48f
+            setTextColor(t.accent)
+            gravity = Gravity.CENTER
+        })
+        appCard.addView(TextView(this).apply {
+            text = "中国象棋"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(t.text)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        appCard.addView(TextView(this).apply {
+            text = "CHINESE CHESS · STRATEGY"
+            textSize = 10f
+            letterSpacing = .12f
+            setTextColor(t.muted)
+            gravity = Gravity.CENTER
+        })
+        appCard.addView(TextView(this).apply {
+            text = "版本 ${BuildConfig.VERSION_NAME}  ·  build ${BuildConfig.VERSION_CODE}"
+            textSize = 12f
+            setTextColor(t.muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+        content.addView(appCard)
+
+        val projectCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            background = rounded(t.panel, 18)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+        }
+        val projectRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(13), dp(4), dp(13))
+            isClickable = true
+            isFocusable = true
+            addView(TextView(this@MainActivity).apply {
+                text = "GitHub 项目地址"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(t.text)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "↗"
+                textSize = 20f
+                setTextColor(t.muted)
+            })
+            setOnClickListener { openProjectPage() }
+        }
+        projectCard.addView(projectRow)
+        val divider = View(this).apply { setBackgroundColor(t.muted and 0x33FFFFFF) }
+        projectCard.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+        projectCard.addView(TextView(this).apply {
+            text = "Suki-hash / ChineseChess"
+            textSize = 13f
+            setTextColor(t.accent)
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+            isClickable = true
+            setOnClickListener { openProjectPage() }
+        })
+        content.addView(projectCard)
+
+        val supportCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(17))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(t.accent, t.accent and 0xDDFFFFFF)
+            ).apply { cornerRadius = dp(18).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openProjectPage() }
+        }
+        supportCard.addView(TextView(this).apply {
+            text = "PROJECT SUPPORT"
+            textSize = 10f
+            letterSpacing = .14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        supportCard.addView(TextView(this).apply {
+            text = "喜欢这个项目？"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        supportCard.addView(TextView(this).apply {
+            text = "欢迎访问 GitHub，查看源码、提交建议或参与改进。"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(10))
+        })
+        supportCard.addView(TextView(this).apply {
+            text = "访问项目主页  ↗"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        content.addView(supportCard)
+        content.addView(TextView(this).apply {
+            text = "Made with Kotlin"
+            textSize = 11f
+            setTextColor(t.muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(24), 0, dp(12))
+        })
+        scroll.addView(content)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return page
+    }
+
+    private fun openProjectPage() {
+        try {
+            startActivity(android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://github.com/Suki-hash/ChineseChess")
+            ))
+        } catch (e: Exception) {
+            Toast.makeText(this, "无法打开 GitHub 链接", Toast.LENGTH_SHORT).show()
+            Log.w("About", "Unable to open project page", e)
+        }
     }
 
     @Deprecated("Deprecated in Android API")
