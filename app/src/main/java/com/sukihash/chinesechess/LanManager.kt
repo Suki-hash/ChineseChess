@@ -20,7 +20,7 @@ import android.util.Log
 data class LanRoom(val name: String, val ip: String, val port: Int, val code: String = "")
 
 class LanManager(
-    private val onMove: (Move, Long, Long) -> Unit,
+    private val onMove: (Move, Long, Long) -> Boolean,
     private val onStatus: (String) -> Unit,
     private val onUndoRequest: () -> Unit,
     private val onUndoResponse: (Boolean) -> Unit,
@@ -344,8 +344,8 @@ class LanManager(
                     line.startsWith("MOVE:") -> {
                         val accepted = parseMove(line.substringAfter("MOVE:"))
                         if (!accepted) {
-                            closeReason = "收到无效或乱序棋步，棋局已停止"
-                            Log.e(logTag, "invalid move payload: $line")
+                            closeReason = localCloseReason ?: "收到无效或乱序棋步，棋局已停止"
+                            Log.e(logTag, "invalid move payload: $line reason=$closeReason")
                             break
                         }
                     }
@@ -401,8 +401,11 @@ class LanManager(
             Log.e(logTag, "MOVE rejected: coordinates out of range $move")
             return false
         }
+        if (!onMove(move, sequence, expectedHash)) {
+            Log.e(logTag, "MOVE rejected by game-state validator: sequence=$sequence move=$move reason=${localCloseReason ?: "unknown"}")
+            return false
+        }
         receivedMoveSequence = sequence
-        onMove(move, sequence, expectedHash)
         return true
     }
 
