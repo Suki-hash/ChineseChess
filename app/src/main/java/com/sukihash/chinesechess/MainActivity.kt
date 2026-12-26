@@ -995,7 +995,7 @@ class MainActivity : Activity() {
         option(boardImageCard, "恢复主题默认棋盘", "移除自定义图片；圣诞主题会恢复圣诞棋盘") {
             prefs.edit().remove("board_image_uri").remove("board_image_path").apply()
             java.io.File(filesDir, "board-image").delete()
-            board.setBoardImage(null)
+            applyBoardImage()
         }
         boardImageCard.addView(CheckBox(this).apply {
             text = "显示棋盘格线"
