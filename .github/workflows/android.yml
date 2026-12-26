@@ -61,14 +61,15 @@ jobs:
             --retry 8 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
             https://raw.githubusercontent.com/official-pikafish/Networks/master/README.md \
             -o ../../../app/src/main/assets/licenses/Pikafish-NNUE-License.md
-      - name: Build and test debug APK
-        run: gradle testDebugUnitTest assembleDebug
-      - name: Upload debug APK
+      - name: Build and test both editions
+        run: |
+          gradle testStandardDebugUnitTest testHintLanDebugUnitTest assembleStandardDebug assembleHintLanDebug
+      - name: Upload debug APK editions
         id: upload
         uses: actions/upload-artifact@v4
         with:
-          name: ChineseChess-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: ChineseChess-debug-editions
+          path: app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error
           retention-days: 14
       - name: Verify artifact upload and publish download info
@@ -76,16 +77,18 @@ jobs:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
           set -euo pipefail
-          source_apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
-          test -n "$source_apk"
           test -n "$ARTIFACT_URL"
-          source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
           {
-            echo "## ChineseChess Debug APK"
+            echo "## ChineseChess APK editions"
             echo ""
-            echo "Artifact: [ChineseChess-debug]($ARTIFACT_URL)"
+            echo "Artifact: [ChineseChess-debug-editions]($ARTIFACT_URL)"
             echo ""
-            echo "SHA-256: `$source_hash`"
+            for source_apk in app/build/outputs/apk/*/debug/*.apk; do
+              test -s "$source_apk"
+              source_hash="$(sha256sum "$source_apk" | cut -d ' ' -f 1)"
+              echo "- `$source_apk`"
+              echo "  SHA-256: `$source_hash`"
+            done
             echo ""
-            echo "APK built and uploaded successfully."
+            echo "Both APK editions built and uploaded successfully."
           } >> "$GITHUB_STEP_SUMMARY"
