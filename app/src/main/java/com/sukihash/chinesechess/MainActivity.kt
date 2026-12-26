@@ -688,14 +688,20 @@ class MainActivity : Activity() {
     }
 
     private fun requestHint() {
-        if (mode != "人机" || !game.redTurn || game.finished || aiThinking || hintThinking) return
+        val sideToMove = if (game.redTurn) 1 else -1
+        val hintEnabled = mode == "人机" ||
+            (mode == "局域网" && BuildConfig.FLAVOR == "hintLan")
+        val isLocalTurn = mode == "人机" && sideToMove == 1 ||
+            mode == "局域网" && lan.isConnected() && sideToMove == board.localSide
+        if (!hintEnabled || !isLocalTurn || game.finished || aiThinking || hintThinking) return
         cancelHint()
         hintThinking = true
         hintButton.isEnabled = false
         board.isEnabled = false
-        status.text = "正在用最高强度计算提示…"
+        status.text = "正在用最高强度计算本地提示…"
         val requestEpoch = hintEpoch
         val position = game.copyForAnalysis()
+        val positionHash = position.positionHash()
         Thread {
             var result: Move? = null
             try {
@@ -707,12 +713,12 @@ class MainActivity : Activity() {
                         }
                     }
                 } else {
-                    result = position.chooseAiMove(7, side = 1)
+                    result = position.chooseAiMove(7, side = sideToMove)
                 }
             } catch (e: Exception) {
                 Log.e("XiangqiHint", "Hint search failed", e)
                 if (aiEngine == "pikafish") {
-                    result = try { position.chooseAiMove(7, side = 1) } catch (fallback: Exception) {
+                    result = try { position.chooseAiMove(7, side = sideToMove) } catch (fallback: Exception) {
                         Log.e("XiangqiHint", "Built-in hint fallback failed", fallback)
                         null
                     }
@@ -722,12 +728,17 @@ class MainActivity : Activity() {
                 if (requestEpoch != hintEpoch || !hintThinking || isFinishing || isDestroyed) return@post
                 hintThinking = false
                 hintButton.isEnabled = true
-                board.isEnabled = true
-                if (result != null && game.redTurn && !game.finished) {
+                val stillLocalTurn = if (mode == "局域网") {
+                    lan.isConnected() && (if (game.redTurn) 1 else -1) == board.localSide
+                } else mode == "人机" && game.redTurn
+                board.isEnabled = if (mode == "局域网") stillLocalTurn && lan.isConnected() else true
+                if (result != null && stillLocalTurn && !game.finished && game.positionHash() == positionHash) {
+                    // Hint markers are rendered only by this device's BoardView.
+                    // They are never sent through LanManager or included in snapshots.
                     board.setHintMove(result)
                     val from = "${'a' + result.fc}${9 - result.fr}"
                     val to = "${'a' + result.tc}${9 - result.tr}"
-                    status.text = "推荐着法：$from → $to（最高强度）"
+                    status.text = "本地提示：$from → $to（对方不可见）"
                 } else {
                     status.text = "当前局面没有可用提示"
                 }
@@ -1481,7 +1492,7 @@ class MainActivity : Activity() {
             else -> "同设备双人 · 双方轮流操作"
         }
         difficultyRow.visibility = if (mode == "人机") View.VISIBLE else View.GONE
-        hintButton.visibility = if (mode == "人机") View.VISIBLE else View.GONE
+        hintButton.visibility = if (mode == "人机" || (mode == "局域网" && BuildConfig.FLAVOR == "hintLan")) View.VISIBLE else View.GONE
         lanPanel.visibility = if (mode == "局域网") View.VISIBLE else View.GONE
         undoButton.isEnabled = !awaitingUndoReply && !aiThinking
         val t = themes[selectedTheme]
