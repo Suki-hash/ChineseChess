@@ -42,7 +42,20 @@ internal class PikafishEngine(context: Context) {
                 "均衡" -> 32
                 else -> 64
             }
-            val moveTime = when (difficulty.coerceIn(1, 7)) {
+            val level = difficulty.coerceIn(1, 7)
+            // Skill Level 20 is unrestricted strength. Lower values make Pikafish
+            // deliberately choose weaker candidate moves; time remains a separate
+            // control so each preset has both a strength and a thinking-time target.
+            val skillLevel = when (level) {
+                1 -> 0
+                2 -> 3
+                3 -> 6
+                4 -> 9
+                5 -> 12
+                6 -> 16
+                else -> 20
+            }
+            val moveTime = when (level) {
                 1 -> 350L
                 2 -> 650L
                 3 -> 1_000L
@@ -55,6 +68,7 @@ internal class PikafishEngine(context: Context) {
             outputLines.clear()
             send("setoption name Threads value $threads")
             send("setoption name Hash value $hashMb")
+            send("setoption name Skill Level value $skillLevel")
             send("ucinewgame")
             send("isready")
             if (awaitLine("readyok", 10_000L) == null) {
