@@ -28,7 +28,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/ic_launcher_miku"
+            android:icon="@drawable/ic_launcher_miku_art"
             android:label="中国象棋 · Miku">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
