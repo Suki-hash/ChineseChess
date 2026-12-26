@@ -95,6 +95,18 @@ class BoardView(context: Context, private val game: XiangqiGame, private val onM
         invalidate()
     }
 
+    fun setBoardImageResource(resourceId: Int) {
+        try {
+            val decoded = context.resources.openRawResource(resourceId).use { input ->
+                decodeSquareBitmap(input)
+            } ?: throw IllegalArgumentException("无法解码内置棋盘图片")
+            replaceBoardBitmap(decoded)
+        } catch (e: Exception) {
+            android.util.Log.e("BoardView", "Unable to load bundled board image: $resourceId", e)
+            throw e
+        }
+    }
+
     fun setBoardImage(uri: Uri?) {
         if (uri == null) {
             clearBoardImage()
