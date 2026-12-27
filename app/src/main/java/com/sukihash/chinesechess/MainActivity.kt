@@ -233,14 +233,15 @@ class MainActivity : Activity() {
                 isClickable = false
                 isFocusable = false
             }
-            // Snow sits between the background artwork and page content so it never covers controls.
-            addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
             settingsPage = buildSettingsPage().apply { visibility = View.GONE }
             addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
             aboutPage = buildAboutPage().apply { visibility = View.GONE }
             addView(aboutPage, FrameLayout.LayoutParams(-1, -1))
+            // Draw snow above page content, but keep the navigation bar above the snow.
+            snowOverlay.elevation = dp(1).toFloat()
+            addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
             bottomNavigation = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
