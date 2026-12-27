@@ -211,6 +211,9 @@ class MainActivity : Activity() {
         if (aiEngine == "pikafish" && !isPikafishAvailable()) aiEngine = "builtin"
         buildHomePage()
         buildGamePage()
+        // Set the initial page visibility before the first frame is drawn.
+        homePage.visibility = View.VISIBLE
+        gamePage.visibility = View.GONE
         root = FrameLayout(this).apply {
             setBackgroundColor(themes[selectedTheme].bg)
             christmasDecor = ChristmasDecorView(this@MainActivity).apply {
@@ -234,7 +237,7 @@ class MainActivity : Activity() {
             addView(snowOverlay, FrameLayout.LayoutParams(-1, -1))
             addView(homePage, FrameLayout.LayoutParams(-1, -1))
             addView(gamePage, FrameLayout.LayoutParams(-1, -1))
-            settingsPage = buildSettingsPage()
+            settingsPage = buildSettingsPage().apply { visibility = View.GONE }
             addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
             aboutPage = buildAboutPage().apply { visibility = View.GONE }
             addView(aboutPage, FrameLayout.LayoutParams(-1, -1))
