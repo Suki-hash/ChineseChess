@@ -1873,52 +1873,75 @@ class MainActivity : Activity() {
         private data class Flake(
             var x: Float,
             var y: Float,
-            val size: Float,
+            val radius: Float,
             val speed: Float,
+            val drift: Float,
             val sway: Float,
             val phase: Float,
             var angle: Float,
             val rotationSpeed: Float,
             val alpha: Int,
-            val large: Boolean
+            val layer: Int
         )
 
         private val density = resources.displayMetrics.density
         private val flakes = buildList {
-            repeat(148) {
+            // Fine snow creates depth without turning into a field of bright dots.
+            repeat(112) {
                 add(Flake(
                     Random.nextFloat(), Random.nextFloat(),
-                    1.0f + Random.nextFloat() * 1.8f,
-                    24f + Random.nextFloat() * 40f,
-                    6f + Random.nextFloat() * 16f,
+                    .8f + Random.nextFloat() * .8f,
+                    17f + Random.nextFloat() * 23f,
+                    -5f + Random.nextFloat() * 10f,
+                    4f + Random.nextFloat() * 9f,
                     Random.nextFloat() * 6.28f,
                     Random.nextFloat() * 360f,
-                    (Random.nextFloat() - .5f) * 24f,
-                    68 + Random.nextInt(66), false
+                    (Random.nextFloat() - .5f) * 18f,
+                    105 + Random.nextInt(65), 0
                 ))
             }
-            repeat(14) {
+            // Mid-sized flakes are individually readable and gently rotate.
+            repeat(34) {
                 add(Flake(
                     Random.nextFloat(), Random.nextFloat(),
-                    5.5f + Random.nextFloat() * 8f,
-                    16f + Random.nextFloat() * 22f,
-                    10f + Random.nextFloat() * 20f,
+                    1.8f + Random.nextFloat() * 1.5f,
+                    20f + Random.nextFloat() * 25f,
+                    -8f + Random.nextFloat() * 16f,
+                    7f + Random.nextFloat() * 13f,
                     Random.nextFloat() * 6.28f,
                     Random.nextFloat() * 360f,
-                    (Random.nextFloat() - .5f) * 17f,
-                    118 + Random.nextInt(58), true
+                    (Random.nextFloat() - .5f) * 28f,
+                    135 + Random.nextInt(65), 1
+                ))
+            }
+            // A few foreground crystals provide scale; keep them sparse.
+            repeat(8) {
+                add(Flake(
+                    Random.nextFloat(), Random.nextFloat(),
+                    4f + Random.nextFloat() * 2.2f,
+                    13f + Random.nextFloat() * 16f,
+                    -10f + Random.nextFloat() * 20f,
+                    10f + Random.nextFloat() * 16f,
+                    Random.nextFloat() * 6.28f,
+                    Random.nextFloat() * 360f,
+                    (Random.nextFloat() - .5f) * 20f,
+                    155 + Random.nextInt(65), 2
                 ))
             }
         }
 
-        private val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(215, 237, 242)
+        private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(229, 244, 247)
+            style = Paint.Style.FILL
+        }
+        private val crystalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(224, 242, 246)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
             style = Paint.Style.STROKE
         }
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(220, 241, 245)
+            color = Color.rgb(225, 244, 248)
             style = Paint.Style.FILL
         }
         private var running = false
@@ -1950,17 +1973,20 @@ class MainActivity : Activity() {
 
             val w = width.toFloat()
             val h = height.toFloat()
+            val wind = kotlin.math.sin(elapsedSeconds * .19f) * 7f +
+                kotlin.math.sin(elapsedSeconds * .43f) * 2.5f
+
             flakes.forEach { flake ->
-                val wind = kotlin.math.sin(elapsedSeconds * .22f) * 8f
-                val swayOffset = kotlin.math.sin(elapsedSeconds * 1.15f + flake.phase) * flake.sway
+                val swayOffset = kotlin.math.sin(elapsedSeconds * .85f + flake.phase) * flake.sway
                 val x = flake.x * w + (swayOffset + wind) * density
                 val y = flake.y * h
                 drawFlake(canvas, flake, x, y)
 
-                flake.y += flake.speed * dt / h
+                flake.y += flake.speed * density * dt / h
+                flake.x += (flake.drift + wind * .18f) * density * dt / w
                 flake.angle = (flake.angle + flake.rotationSpeed * dt) % 360f
-                if (flake.y > 1.04f) {
-                    flake.y = -.04f
+                if (flake.y > 1.03f || flake.x < -.04f || flake.x > 1.04f) {
+                    flake.y = -.025f - Random.nextFloat() * .08f
                     flake.x = Random.nextFloat()
                 }
             }
@@ -1968,49 +1994,44 @@ class MainActivity : Activity() {
         }
 
         private fun drawFlake(canvas: Canvas, flake: Flake, x: Float, y: Float) {
-            val radius = flake.size * density
-            val save = canvas.save()
-            canvas.translate(x, y)
-            canvas.rotate(flake.angle)
-            flakePaint.alpha = flake.alpha
-            flakePaint.strokeWidth = (if (flake.large) 1.05f else .62f) * density
-
-            if (flake.large) {
-                glowPaint.alpha = 20
-                canvas.drawCircle(0f, 0f, radius * 1.65f, glowPaint)
-            }
-
-            // Draw six arms directly in local coordinates; avoid per-arm canvas save/rotate calls.
-            for (arm in 0 until 6) {
-                val radians = Math.toRadians(arm * 60.0)
-                val dx = kotlin.math.sin(radians).toFloat()
-                val dy = -kotlin.math.cos(radians).toFloat()
-                canvas.drawLine(0f, 0f, dx * radius, dy * radius, flakePaint)
-                if (flake.large) {
-                    val branchStart = radius * .48f
-                    val branchEnd = radius * .76f
-                    val branchLength = radius * .24f
-                    val sx = dx * branchStart
-                    val sy = dy * branchStart
-                    val ex = dx * branchEnd
-                    val ey = dy * branchEnd
-                    val px = -dy * branchLength
-                    val py = dx * branchLength
-                    canvas.drawLine(sx, sy, ex + px, ey + py, flakePaint)
-                    canvas.drawLine(sx, sy, ex - px, ey - py, flakePaint)
+            val radius = flake.radius * density
+            when (flake.layer) {
+                0 -> {
+                    // Small flakes are soft, round snow rather than tiny line drawings.
+                    snowPaint.alpha = flake.alpha
+                    canvas.drawCircle(x, y, radius, snowPaint)
+                }
+                else -> {
+                    val save = canvas.save()
+                    canvas.translate(x, y)
+                    canvas.rotate(flake.angle)
+                    if (flake.layer == 2) {
+                        glowPaint.alpha = 24
+                        canvas.drawCircle(0f, 0f, radius * 1.8f, glowPaint)
+                    }
+                    crystalPaint.alpha = flake.alpha
+                    crystalPaint.strokeWidth = (if (flake.layer == 2) 1.05f else .8f) * density
+                    for (arm in 0 until 6) {
+                        val radians = Math.toRadians(arm * 60.0)
+                        val dx = kotlin.math.sin(radians).toFloat()
+                        val dy = -kotlin.math.cos(radians).toFloat()
+                        canvas.drawLine(0f, 0f, dx * radius, dy * radius, crystalPaint)
+                        if (flake.layer == 2) {
+                            val sx = dx * radius * .48f
+                            val sy = dy * radius * .48f
+                            val ex = dx * radius * .78f
+                            val ey = dy * radius * .78f
+                            val px = -dy * radius * .22f
+                            val py = dx * radius * .22f
+                            canvas.drawLine(sx, sy, ex + px, ey + py, crystalPaint)
+                            canvas.drawLine(sx, sy, ex - px, ey - py, crystalPaint)
+                        }
+                    }
+                    snowPaint.alpha = flake.alpha
+                    canvas.drawCircle(0f, 0f, radius * .16f, snowPaint)
+                    canvas.restoreToCount(save)
                 }
             }
-            if (flake.large) {
-                flakePaint.style = Paint.Style.FILL
-                flakePaint.alpha = (flake.alpha * .75f).toInt()
-                canvas.drawCircle(0f, 0f, radius * .11f, flakePaint)
-                flakePaint.style = Paint.Style.STROKE
-            } else {
-                flakePaint.style = Paint.Style.FILL
-                canvas.drawCircle(0f, 0f, radius * .16f, flakePaint)
-                flakePaint.style = Paint.Style.STROKE
-            }
-            canvas.restoreToCount(save)
         }
     }
 
